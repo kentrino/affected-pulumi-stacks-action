@@ -188,25 +188,9 @@ function execGit(cwd: string, args: readonly string[]): string {
   });
 }
 
+/** Splits `git diff -z` output. Git already prints repo-relative paths with `/` separators on every platform. */
 function parseDiffPaths(output: string): string[] {
-  const files: string[] = [];
-
-  for (const entry of output.split("\0")) {
-    if (entry.length === 0) {
-      continue;
-    }
-    files.push(normalizeRepoPath(entry));
-  }
-
-  return files;
-}
-
-function normalizeRepoPath(filePath: string): string {
-  let normalized = filePath.replaceAll("\\", "/");
-  while (normalized.startsWith("./")) {
-    normalized = normalized.slice(2);
-  }
-  return normalized;
+  return output.split("\0").filter((entry) => entry.length > 0);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
