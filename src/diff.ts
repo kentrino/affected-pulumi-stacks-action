@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
+/** Node's 1 MiB default overflows on diffs touching tens of thousands of files. */
+const GIT_MAX_BUFFER = 256 * 1024 * 1024;
 const ALL_ZERO_SHA = /^[0]+$/;
 const SUPPORTED_EVENTS = new Set(["pull_request", "push"]);
 
@@ -185,6 +187,7 @@ function execGit(cwd: string, args: readonly string[]): string {
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: GIT_MAX_BUFFER,
   });
 }
 
