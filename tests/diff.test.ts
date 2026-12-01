@@ -377,6 +377,19 @@ describe("resolveDiff", () => {
     );
   });
 
+  it("falls back when cwd is a subdirectory of the repository", () => {
+    const repo = initRepo();
+    writeRepoFile(repo, "infra/Pulumi.yaml", "name: infra\n");
+    const base = commitAll(repo, "initial");
+    writeRepoFile(repo, "infra/index.ts", "export {};\n");
+    commitAll(repo, "change");
+
+    expectFallback(
+      resolveDiff({ cwd: join(repo, "infra"), base }),
+      'working directory is "infra/" inside the repository, not the repository root',
+    );
+  });
+
   it("returns no changed files when base is HEAD", () => {
     const repo = initRepo();
     writeRepoFile(repo, "README.md", "initial\n");

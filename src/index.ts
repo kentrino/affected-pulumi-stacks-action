@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { appendFileSync, realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { evaluateAffectedStacks } from "./affected.js";
 import { resolveDiff } from "./diff.js";
@@ -19,7 +20,10 @@ export interface ActionOutputs {
 export function run(): ActionOutputs {
   const env = process.env;
   const workspace = env.GITHUB_WORKSPACE;
-  const root = workspace !== undefined && workspace.length > 0 ? workspace : process.cwd();
+  const workspaceRoot = workspace !== undefined && workspace.length > 0 ? workspace : process.cwd();
+  // `working-directory` points at a repository checked out below the workspace
+  // (actions/checkout `path:`); an absolute value is used as is.
+  const root = resolve(workspaceRoot, env["INPUT_WORKING-DIRECTORY"]?.trim() ?? "");
 
   const discovered = discoverStacks(root, { ignore: env.INPUT_IGNORE, onWarning: logWarning });
   const filtered = filterStacks(discovered, env.INPUT_STACKS);

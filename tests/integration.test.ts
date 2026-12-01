@@ -386,6 +386,26 @@ describe("dist/index.js", () => {
     );
   });
 
+  it("scans a repository checked out below the workspace via working-directory", () => {
+    const workspace = makeTempDir();
+    const dir = join(workspace, "infra-repo");
+    mkdirSync(dir);
+    git(dir, ["init", "-b", "main"]);
+    writeProject(dir, "packages/app", "app-infra", ["dev", "prod"]);
+    const base = commitAll(dir, "initial");
+    writeRepoFile(dir, "packages/app/Pulumi.dev.yaml", "config:\n  changed: true\n");
+    commitAll(dir, "change dev");
+
+    const result = runBundle({
+      GITHUB_WORKSPACE: workspace,
+      "INPUT_WORKING-DIRECTORY": "infra-repo",
+      INPUT_BASE: base,
+    });
+
+    expect(result.status).toBe(0);
+    expect(parseGitHubOutput(result.output).stacks).toBe(JSON.stringify([appDev]));
+  });
+
   it("skips directories listed in the ignore input", () => {
     const { dir } = seedRepo();
     writeRepoFile(dir, "tests/fixtures/broken/Pulumi.yaml", "runtime: nodejs\n");

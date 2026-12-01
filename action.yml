@@ -14,6 +14,10 @@ inputs:
     description: Newline-separated glob patterns for repo-relative directories to skip during stack discovery, in addition to .git and node_modules.
     required: false
     default: ""
+  working-directory:
+    description: Repository root to scan, relative to GITHUB_WORKSPACE. Set it when actions/checkout uses `path`. Must be the root of the Git repository.
+    required: false
+    default: ""
   base:
     description: Optional Git ref or SHA to override the diff base (compared with HEAD from their merge base). Auto-detected from the GitHub event when empty.
     required: false

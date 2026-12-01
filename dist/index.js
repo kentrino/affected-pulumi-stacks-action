@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { appendFileSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
 //#region src/glob.ts
 const REGEX_METACHARACTERS = /* @__PURE__ */ new Set([
 	"\\",
@@ -250,6 +250,19 @@ function resolveDiff(context) {
 	if (resolvedSha.length === 0) return {
 		mode: "fallback",
 		reason: `base commit "${resolvedBase.base}" is not reachable`
+	};
+	let prefix;
+	try {
+		prefix = execGit(context.cwd, ["rev-parse", "--show-prefix"]).trim();
+	} catch (error) {
+		return {
+			mode: "fallback",
+			reason: `unable to locate the repository root: ${errorMessage(error)}`
+		};
+	}
+	if (prefix.length > 0) return {
+		mode: "fallback",
+		reason: `working directory is "${prefix}" inside the repository, not the repository root`
 	};
 	const explicitBase = context.base?.trim();
 	const diffRevisions = (explicitBase === void 0 || explicitBase.length === 0) && context.eventName === "push" ? [resolvedSha, "HEAD"] : [`${resolvedSha}...HEAD`];
@@ -578,7 +591,8 @@ function filterStacks(stacks, patternsInput) {
 function run() {
 	const env = process.env;
 	const workspace = env.GITHUB_WORKSPACE;
-	const root = workspace !== void 0 && workspace.length > 0 ? workspace : process.cwd();
+	const workspaceRoot = workspace !== void 0 && workspace.length > 0 ? workspace : process.cwd();
+	const root = resolve(workspaceRoot, env["INPUT_WORKING-DIRECTORY"]?.trim() ?? "");
 	const filtered = filterStacks(discoverStacks(root, {
 		ignore: env.INPUT_IGNORE,
 		onWarning: logWarning
