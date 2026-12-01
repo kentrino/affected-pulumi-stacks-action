@@ -91,9 +91,8 @@ function main(): void {
   try {
     run();
   } catch (error) {
-    const message = formatError(error);
-    process.stdout.write(`::error::${escapeWorkflowCommandData(message)}\n`);
-    process.stderr.write(`${message}\n`);
+    // One annotation line is enough: GitHub prints it in the step log as well.
+    process.stdout.write(`::error::${escapeWorkflowCommandData(formatError(error))}\n`);
     process.exitCode = 1;
   }
 }

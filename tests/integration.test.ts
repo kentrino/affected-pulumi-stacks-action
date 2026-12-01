@@ -368,7 +368,7 @@ describe("dist/index.js", () => {
     expect(result.stdout).toContain(`stacks=${JSON.stringify([appDev, appProd])}\ncount=2\n`);
   });
 
-  it("exits non-zero and writes ::error:: and stderr when Pulumi.yaml has no name", () => {
+  it("exits non-zero and writes a single ::error:: line when Pulumi.yaml has no name", () => {
     const dir = initRepo();
     writeRepoFile(dir, "packages/broken/Pulumi.yaml", "runtime: nodejs\n");
     writeRepoFile(dir, "packages/broken/Pulumi.dev.yaml", "config: {}\n");
@@ -379,11 +379,11 @@ describe("dist/index.js", () => {
     });
 
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("packages/broken/Pulumi.yaml");
-    expect(result.stderr).toContain("missing a valid top-level name");
+    expect(result.stderr).toBe("");
     expect(result.output).toBe("");
-    expect(result.stdout).toContain("::error::affected-pulumi-stacks-action:");
-    expect(result.stdout).toContain("packages/broken/Pulumi.yaml");
+    expect(result.stdout).toBe(
+      '::error::affected-pulumi-stacks-action: Pulumi project file "packages/broken/Pulumi.yaml" is missing a valid top-level name\n',
+    );
   });
 
   it("supports stackConfigDir and keeps the output matrix schema limited to project, stack, and dir", () => {
