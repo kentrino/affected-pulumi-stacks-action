@@ -3,6 +3,7 @@ import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { evaluateAffectedStacks } from "./affected.js";
 import { resolveDiff } from "./diff.js";
+import type { DiffResolution } from "./diff.js";
 import { discoverStacks } from "./discovery.js";
 import { filterStacks } from "./filter.js";
 
@@ -35,10 +36,30 @@ export function run(): ActionOutputs {
     workflowRef: env.GITHUB_WORKFLOW_REF,
   });
 
+  logResolution(diff, affected.length);
+
   const stacks = JSON.stringify(affected);
   const count = String(affected.length);
   writeActionOutputs(env.GITHUB_OUTPUT, stacks, count);
   return { stacks, count };
+}
+
+function logResolution(diff: DiffResolution, affectedCount: number): void {
+  if (diff.mode === "fallback") {
+    const reason = escapeWorkflowCommandData(diff.reason);
+    process.stdout.write(
+      `::notice::Fallback mode (returning all ${affectedCount} filtered stacks): ${reason}\n`,
+    );
+    return;
+  }
+
+  process.stdout.write(
+    `Diff mode: base=${diff.base}, changed files=${diff.changedFiles.length}, affected stacks=${affectedCount}\n`,
+  );
+}
+
+function escapeWorkflowCommandData(value: string): string {
+  return value.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 }
 
 function writeActionOutputs(outputFile: string | undefined, stacks: string, count: string): void {
@@ -60,7 +81,9 @@ function main(): void {
   try {
     run();
   } catch (error) {
-    process.stderr.write(`${formatError(error)}\n`);
+    const message = formatError(error);
+    process.stdout.write(`::error::${escapeWorkflowCommandData(message)}\n`);
+    process.stderr.write(`${message}\n`);
     process.exitCode = 1;
   }
 }

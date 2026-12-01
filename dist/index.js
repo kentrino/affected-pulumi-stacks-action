@@ -508,17 +508,20 @@ function run() {
 	const env = process.env;
 	const workspace = env.GITHUB_WORKSPACE;
 	const root = workspace !== void 0 && workspace.length > 0 ? workspace : process.cwd();
+	const filtered = filterStacks(discoverStacks(root), env.INPUT_STACKS);
+	const diff = resolveDiff({
+		cwd: root,
+		base: env.INPUT_BASE,
+		eventName: env.GITHUB_EVENT_NAME,
+		eventPath: env.GITHUB_EVENT_PATH
+	});
 	const affected = evaluateAffectedStacks({
-		stacks: filterStacks(discoverStacks(root), env.INPUT_STACKS),
-		diff: resolveDiff({
-			cwd: root,
-			base: env.INPUT_BASE,
-			eventName: env.GITHUB_EVENT_NAME,
-			eventPath: env.GITHUB_EVENT_PATH
-		}),
+		stacks: filtered,
+		diff,
 		globalDependencies: env["INPUT_GLOBAL-DEPENDENCIES"],
 		workflowRef: env.GITHUB_WORKFLOW_REF
 	});
+	logResolution(diff, affected.length);
 	const stacks = JSON.stringify(affected);
 	const count = String(affected.length);
 	writeActionOutputs(env.GITHUB_OUTPUT, stacks, count);
@@ -526,6 +529,17 @@ function run() {
 		stacks,
 		count
 	};
+}
+function logResolution(diff, affectedCount) {
+	if (diff.mode === "fallback") {
+		const reason = escapeWorkflowCommandData(diff.reason);
+		process.stdout.write(`::notice::Fallback mode (returning all ${affectedCount} filtered stacks): ${reason}\n`);
+		return;
+	}
+	process.stdout.write(`Diff mode: base=${diff.base}, changed files=${diff.changedFiles.length}, affected stacks=${affectedCount}\n`);
+}
+function escapeWorkflowCommandData(value) {
+	return value.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 }
 function writeActionOutputs(outputFile, stacks, count) {
 	writeOutput(outputFile, "stacks", stacks);
@@ -543,7 +557,9 @@ function main() {
 	try {
 		run();
 	} catch (error) {
-		process.stderr.write(`${formatError(error)}\n`);
+		const message = formatError(error);
+		process.stdout.write(`::error::${escapeWorkflowCommandData(message)}\n`);
+		process.stderr.write(`${message}\n`);
 		process.exitCode = 1;
 	}
 }

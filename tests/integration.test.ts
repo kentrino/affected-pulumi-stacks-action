@@ -202,7 +202,6 @@ function parseGitHubOutput(content: string): Record<string, string> {
 function expectOutputs(result: RunResult, stacks: readonly PulumiStack[]): void {
   expect(result.status).toBe(0);
   expect(result.stderr).toBe("");
-  expect(result.stdout).toBe("");
 
   const parsed = parseGitHubOutput(result.output);
   expect(parsed.stacks).toBe(JSON.stringify(stacks));
@@ -260,6 +259,7 @@ describe("dist/index.js", () => {
     });
 
     expectOutputs(result, [appDev, baseDev, baseProd]);
+    expect(result.stdout).toContain(`Diff mode: base=${base}, changed files=2, affected stacks=3`);
   });
 
   it("returns every filtered stack when a global dependency changes", () => {
@@ -321,6 +321,9 @@ describe("dist/index.js", () => {
     });
 
     expectOutputs(result, [appDev, appProd, baseDev, baseProd]);
+    expect(result.stdout).toContain(
+      '::notice::Fallback mode (returning all 4 filtered stacks): event "workflow_dispatch" does not provide a diff base',
+    );
   });
 
   it("lets an explicit base override the event diff", () => {
@@ -359,10 +362,13 @@ describe("dist/index.js", () => {
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.output).toBe("");
-    expect(result.stdout).toBe(`stacks=${JSON.stringify([appDev, appProd])}\ncount=2\n`);
+    expect(result.stdout).toContain(
+      '::notice::Fallback mode (returning all 2 filtered stacks): event "workflow_dispatch" does not provide a diff base\n',
+    );
+    expect(result.stdout).toContain(`stacks=${JSON.stringify([appDev, appProd])}\ncount=2\n`);
   });
 
-  it("exits non-zero and writes to stderr when Pulumi.yaml has no name", () => {
+  it("exits non-zero and writes ::error:: and stderr when Pulumi.yaml has no name", () => {
     const dir = initRepo();
     writeRepoFile(dir, "packages/broken/Pulumi.yaml", "runtime: nodejs\n");
     writeRepoFile(dir, "packages/broken/Pulumi.dev.yaml", "config: {}\n");
@@ -376,6 +382,7 @@ describe("dist/index.js", () => {
     expect(result.stderr).toContain("packages/broken/Pulumi.yaml");
     expect(result.stderr).toContain("missing a valid top-level name");
     expect(result.output).toBe("");
-    expect(result.stdout).toBe("");
+    expect(result.stdout).toContain("::error::affected-pulumi-stacks-action:");
+    expect(result.stdout).toContain("packages/broken/Pulumi.yaml");
   });
 });
