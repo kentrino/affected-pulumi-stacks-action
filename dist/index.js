@@ -231,6 +231,8 @@ function resolveDiff(context) {
 		mode: "fallback",
 		reason: `base commit "${resolvedBase.base}" is not reachable`
 	};
+	const explicitBase = context.base?.trim();
+	const diffRevisions = (explicitBase === void 0 || explicitBase.length === 0) && context.eventName === "push" ? [resolvedSha, "HEAD"] : [`${resolvedSha}...HEAD`];
 	let diffOutput;
 	try {
 		diffOutput = execGit(context.cwd, [
@@ -238,8 +240,7 @@ function resolveDiff(context) {
 			"--name-only",
 			"--no-renames",
 			"-z",
-			resolvedSha,
-			"HEAD"
+			...diffRevisions
 		]);
 	} catch (error) {
 		return {

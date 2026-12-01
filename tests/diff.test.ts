@@ -295,6 +295,52 @@ describe("resolveDiff", () => {
     ]);
   });
 
+  it("excludes base-only commits via merge-base for explicit base and pull_request", () => {
+    const repo = initRepo();
+    writeRepoFile(repo, "README.md", "initial\n");
+    commitAll(repo, "initial");
+
+    git(repo, ["checkout", "-b", "feature"]);
+    writeRepoFile(repo, "packages/app/Pulumi.dev.yaml", "config: {}\n");
+    commitAll(repo, "feature change");
+
+    git(repo, ["checkout", "main"]);
+    writeRepoFile(repo, "packages/other/src/index.ts", "export const mainOnly = true;\n");
+    const advancedMain = commitAll(repo, "main advances");
+
+    git(repo, ["checkout", "feature"]);
+
+    expectDiff(resolveDiff({ cwd: repo, base: "main" }), advancedMain, [
+      "packages/app/Pulumi.dev.yaml",
+    ]);
+
+    const pullRequest = writeEvent({ pull_request: { base: { sha: advancedMain } } });
+    expectDiff(
+      resolveDiff({ cwd: repo, eventName: "pull_request", eventPath: pullRequest }),
+      advancedMain,
+      ["packages/app/Pulumi.dev.yaml"],
+    );
+  });
+
+  it("keeps two-dot diff for push events so force-pushed dropped changes are still detected", () => {
+    const repo = initRepo();
+    writeRepoFile(repo, "README.md", "initial\n");
+    const rootCommit = commitAll(repo, "initial");
+
+    writeRepoFile(repo, "packages/dropped/src/index.ts", "export const dropped = true;\n");
+    const beforeForcePush = commitAll(repo, "commit to be dropped");
+
+    git(repo, ["reset", "--hard", rootCommit]);
+    writeRepoFile(repo, "packages/app/Pulumi.dev.yaml", "config: {}\n");
+    commitAll(repo, "replacement commit");
+
+    const push = writeEvent({ before: beforeForcePush });
+    expectDiff(resolveDiff({ cwd: repo, eventName: "push", eventPath: push }), beforeForcePush, [
+      "packages/app/Pulumi.dev.yaml",
+      "packages/dropped/src/index.ts",
+    ]);
+  });
+
   it("lets an explicit base override workflow_dispatch", () => {
     const repo = initRepo();
     writeRepoFile(repo, "README.md", "initial\n");

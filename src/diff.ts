@@ -92,6 +92,16 @@ export function resolveDiff(context: DiffContext): DiffResolution {
     };
   }
 
+  // Push events without an explicit base keep a two-dot diff so commits dropped
+  // by a force-push still appear. Pull requests and an explicit base use a
+  // three-dot merge-base diff so commits that landed only on the base branch
+  // after branching do not show up as changes.
+  const explicitBase = context.base?.trim();
+  const diffRevisions =
+    (explicitBase === undefined || explicitBase.length === 0) && context.eventName === "push"
+      ? [resolvedSha, "HEAD"]
+      : [`${resolvedSha}...HEAD`];
+
   let diffOutput: string;
   try {
     diffOutput = execGit(context.cwd, [
@@ -99,8 +109,7 @@ export function resolveDiff(context: DiffContext): DiffResolution {
       "--name-only",
       "--no-renames",
       "-z",
-      resolvedSha,
-      "HEAD",
+      ...diffRevisions,
     ]);
   } catch (error) {
     return {
