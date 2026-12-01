@@ -72,8 +72,15 @@ function compileGlob(pattern) {
 	}
 	return new RegExp(`^${source}$`);
 }
+const compiledGlobs = /* @__PURE__ */ new Map();
+/** Tests `target` against `pattern`, compiling each distinct pattern only once. */
 function matchGlob(pattern, target) {
-	return compileGlob(pattern).test(target);
+	let regex = compiledGlobs.get(pattern);
+	if (regex === void 0) {
+		regex = compileGlob(pattern);
+		compiledGlobs.set(pattern, regex);
+	}
+	return regex.test(target);
 }
 /** Evaluates rules in order against `target`:
 * - Empty rules -> false.
