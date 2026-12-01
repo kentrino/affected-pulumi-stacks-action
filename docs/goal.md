@@ -23,7 +23,7 @@ In Pulumi monorepos, teams often maintain custom scripts to determine which stac
   - Rules like "`dev` runs on preview only, not deploy" are workflow/repository concerns.
   - The Action has no notion of preview vs. deploy; each workflow expresses its own scope via the `stacks` filter.
 - **Single unified `stacks` filter**
-  - Instead of splitting into `exclude-projects` and `exclude-stacks`, use newline-separated glob patterns matching `<project>/<stack>` with `!` negation (following the same convention as GitHub Actions `on.push.paths`).
+  - Instead of splitting into `exclude-projects` and `exclude-stacks`, use newline-separated glob patterns matching `<project>/<stack>` with `!` negation (ordered, last match wins, like GitHub Actions `on.push.paths`; only `*`, `**`, `?`, and a trailing `/` are special).
   - Both project-level (`!project/*`) and stack-level (`!project/stack`) exclusions are expressed uniformly.
 - **`global-dependencies` naming**
   - Mirrors Turborepo's `globalDependencies` so the semantics ("if any of these change, all stacks are affected") are immediately clear from the name.

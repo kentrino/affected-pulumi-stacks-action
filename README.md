@@ -5,7 +5,7 @@ A repository-agnostic GitHub Action that discovers Pulumi projects and stacks fr
 ## Features
 
 - **Zero-config stack discovery** — Automatically scans `Pulumi.yaml` (`name` -> `project`, directory -> `dir`) and sibling `Pulumi.<stack>.yaml` files. When `Pulumi.yaml` sets `stackConfigDir`, stack files are read from that directory instead.
-- **Unified glob filtering** — Include or exclude stacks per workflow using `<project>/<stack>` patterns with `!` negation (same convention as GitHub Actions `paths`).
+- **Unified glob filtering** — Include or exclude stacks per workflow using `<project>/<stack>` patterns with `!` negation (see [Pattern syntax](#pattern-syntax)).
 - **Stack-scoped config detection** — Changing `Pulumi.dev.yaml` (in the project directory, or in `stackConfigDir` when configured) only triggers the `dev` stack, while changing project source files or `Pulumi.yaml` triggers all stacks in that project.
 - **Global dependencies** — Define shared files or directories (like `pnpm-lock.yaml`, `mise.toml`, or `src/**`) that affect all stacks when changed.
 - **Implicit workflow tracking** — Automatically treats the currently running workflow file (via `GITHUB_WORKFLOW_REF`) as a global dependency.
@@ -91,6 +91,23 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
 | `stacks`              | `**`          | Newline-separated glob patterns matching `<project>/<stack>`. Prefix a pattern with `!` to exclude (e.g., `!bootstrap/*`, `!app-infra/dev`).    |
 | `global-dependencies` | `""`          | Newline-separated file/directory glob patterns. If any changed file matches, all filtered stacks are marked as affected.                        |
 | `base`                | Auto-detected | Optional Git ref or SHA to override the diff base determined from the GitHub Actions event context. Compared with `HEAD` from their merge base. |
+
+### Pattern syntax
+
+`stacks` and `global-dependencies` take one pattern per line. Blank lines are skipped and a leading `./` is ignored.
+
+| Pattern  | Matches                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------ |
+| `*`      | Any characters except `/`, including a leading dot (`*.yaml`, `.env*`).                          |
+| `**`     | Any characters including `/`. `**/` matches zero or more directories (`**/a.ts` matches `a.ts`). |
+| `?`      | One character except `/`.                                                                        |
+| `dir/`   | Everything under `dir` (same as `dir/**`).                                                       |
+| `!<pat>` | Excludes what `<pat>` matches.                                                                   |
+
+- Every other character is literal. Character classes (`[abc]`), braces (`{a,b}`), and `#` comments are not supported.
+- A pattern must match the whole value: `src` matches only a file named `src`, so write `src/` or `src/**` for a directory, and `**/.env` to match `.env` at any depth.
+- Rules apply in order and the last match wins, so `**`, `!bootstrap/*`, `bootstrap/dev` re-includes `bootstrap/dev`.
+- A list with only `!` patterns starts from "everything". That is convenient for `stacks` (`!bootstrap/*` means all stacks but those), but in `global-dependencies` a lone `!docs/**` makes every file outside `docs/` a global dependency. Add positive patterns first if that is not what you want.
 
 ## Outputs
 
