@@ -126,6 +126,21 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
    - If a changed file is `<dir>/Pulumi.<stack>.yaml`, only that specific `<stack>` is included.
    - If any other file under `<dir>/` changed (including `Pulumi.yaml` or source code), all filtered stacks in that project are included.
 
+## Development
+
+The action targets **Node.js 24** (`node24` on GitHub Actions). Local development uses the same major version.
+
+```bash
+npm ci
+npm run lint
+npm run format:check
+npm run typecheck
+npm test
+npm run build
+```
+
+`npm run build` bundles `src/index.ts` into a minified, tree-shaken `dist/index.js` with no runtime dependencies.
+
 ## License
 
 MIT
