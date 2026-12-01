@@ -418,4 +418,13 @@ describe("dist/index.js", () => {
     expect(readme).toContain("GITHUB_WORKFLOW_REF");
     expect(readme).toContain("global-dependencies");
   });
+
+  it("includes an MIT LICENSE file matching package.json", () => {
+    const licensePath = fileURLToPath(new URL("../LICENSE", import.meta.url));
+    expect(existsSync(licensePath)).toBe(true);
+
+    const license = readFileSync(licensePath, "utf8");
+    expect(license).toContain("MIT License");
+    expect(license).toContain("Permission is hereby granted, free of charge");
+  });
 });
