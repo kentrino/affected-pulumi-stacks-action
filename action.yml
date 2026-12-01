@@ -1,0 +1,26 @@
+name: Affected Pulumi Stacks
+description: Discover Pulumi projects and stacks affected by the current Git diff and output them as a JSON matrix.
+
+inputs:
+  stacks:
+    description: Newline-separated glob patterns for <project>/<stack>. Prefix with ! to exclude.
+    required: false
+    default: "**"
+  global-dependencies:
+    description: Newline-separated file/directory glob patterns that mark all filtered stacks as affected when changed.
+    required: false
+    default: ""
+  base:
+    description: Optional Git ref or SHA to override the diff base. Auto-detected from the GitHub event when empty.
+    required: false
+    default: ""
+
+outputs:
+  stacks:
+    description: 'JSON array of affected stacks, each shaped as {"project": string, "stack": string, "dir": string}.'
+  count:
+    description: Stringified number of affected stacks ("0" when none).
+
+runs:
+  using: node24
+  main: dist/index.js
