@@ -24,4 +24,9 @@ jobs:
       - run: vp run ready
 
       - name: Check committed dist is up to date
-        run: git diff --exit-code -- dist
+        run: |
+          status="$(git status --porcelain -- dist)"
+          if [ -n "$status" ]; then
+            echo "$status"
+            exit 1
+          fi

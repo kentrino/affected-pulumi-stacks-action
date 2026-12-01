@@ -225,6 +225,28 @@ describe("dist/index.js", () => {
     expect(existsSync(distPath)).toBe(true);
   });
 
+  it("builds dist before running tests in package.json ready script", () => {
+    const pkgPath = fileURLToPath(new URL("../package.json", import.meta.url));
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
+      scripts?: Record<string, string>;
+    };
+    const steps = (pkg.scripts?.ready ?? "").split("&&").map((step) => step.trim());
+    const buildIndex = steps.findIndex((step) => step === "vp run build");
+    const testIndex = steps.findIndex((step) => step === "vp test");
+
+    expect(buildIndex).toBeGreaterThanOrEqual(0);
+    expect(testIndex).toBeGreaterThanOrEqual(0);
+    expect(buildIndex).toBeLessThan(testIndex);
+  });
+
+  it("checks dist in CI with git status --porcelain so untracked files are detected", () => {
+    const ciPath = fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url));
+    const ciWorkflow = readFileSync(ciPath, "utf8");
+
+    expect(ciWorkflow).toContain("git status --porcelain");
+    expect(ciWorkflow).not.toContain("git diff --exit-code -- dist");
+  });
+
   it("returns stack-scoped and project-wide matches", () => {
     const { dir, base } = seedRepo();
     writeRepoFile(dir, "packages/app/Pulumi.dev.yaml", "config:\n  changed: true\n");

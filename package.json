@@ -13,7 +13,7 @@
     "check": "vp check",
     "knip": "knip",
     "prepare": "vp config",
-    "ready": "vp run check && vp run knip && vp test && vp run build",
+    "ready": "vp run check && vp run knip && vp run build && vp test",
     "test": "vp test"
   },
   "devDependencies": {
