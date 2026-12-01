@@ -73,8 +73,16 @@ export function compileGlob(pattern: string): RegExp {
   return new RegExp(`^${source}$`);
 }
 
+const compiledGlobs = new Map<string, RegExp>();
+
+/** Tests `target` against `pattern`, compiling each distinct pattern only once. */
 export function matchGlob(pattern: string, target: string): boolean {
-  return compileGlob(pattern).test(target);
+  let regex = compiledGlobs.get(pattern);
+  if (regex === undefined) {
+    regex = compileGlob(pattern);
+    compiledGlobs.set(pattern, regex);
+  }
+  return regex.test(target);
 }
 
 /** Evaluates rules in order against `target`:
