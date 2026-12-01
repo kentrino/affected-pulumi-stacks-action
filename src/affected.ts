@@ -69,30 +69,32 @@ export function evaluateAffectedStacks(input: EvaluateAffectedInput): PulumiStac
     }
   }
 
-  const grouped = groupByDir(candidates);
+  const grouped = groupByProject(candidates);
   const affected: PulumiStack[] = [];
 
   for (const changedFile of changedFiles) {
-    for (const [dir, dirStacks] of grouped) {
-      const relPath = relativeToProject(dir, changedFile);
-      if (relPath === undefined) {
-        continue;
-      }
-
-      const changedStack = STACK_CONFIG_FILE.exec(relPath)?.[1];
-      if (changedStack !== undefined) {
-        // A stack config selects only that stack. A name absent from the filtered
-        // candidates must not pull in sibling stacks.
-        for (const stack of dirStacks) {
-          if (stack.stack === changedStack) {
-            affected.push(stack);
+    for (const group of grouped.values()) {
+      const configRelPath = relativeToProject(group.configDir, changedFile);
+      if (configRelPath !== undefined) {
+        const changedStack = STACK_CONFIG_FILE.exec(configRelPath)?.[1];
+        if (changedStack !== undefined) {
+          // A stack config selects only that stack. A name absent from the filtered
+          // candidates must not pull in sibling stacks, and must not fall through
+          // to the project directory (even when stackConfigDir lives inside it).
+          for (const stack of group.stacks) {
+            if (stack.stack === changedStack) {
+              affected.push(stack);
+            }
           }
+          continue;
         }
-        continue;
       }
 
-      for (const stack of dirStacks) {
-        affected.push(stack);
+      const projectRelPath = relativeToProject(group.dir, changedFile);
+      if (projectRelPath !== undefined) {
+        for (const stack of group.stacks) {
+          affected.push(stack);
+        }
       }
     }
   }
@@ -100,16 +102,24 @@ export function evaluateAffectedStacks(input: EvaluateAffectedInput): PulumiStac
   return normalizeStacks(affected);
 }
 
-function groupByDir(stacks: readonly PulumiStack[]): Map<string, PulumiStack[]> {
-  const grouped = new Map<string, PulumiStack[]>();
+interface ProjectGroup {
+  readonly dir: string;
+  readonly configDir: string;
+  readonly stacks: PulumiStack[];
+}
+
+function groupByProject(stacks: readonly PulumiStack[]): Map<string, ProjectGroup> {
+  const grouped = new Map<string, ProjectGroup>();
 
   for (const stack of stacks) {
-    const existing = grouped.get(stack.dir);
+    const configDir = stack.stackConfigDir ?? stack.dir;
+    const key = `${stack.dir}\0${configDir}`;
+    const existing = grouped.get(key);
     if (existing === undefined) {
-      grouped.set(stack.dir, [stack]);
+      grouped.set(key, { dir: stack.dir, configDir, stacks: [stack] });
       continue;
     }
-    existing.push(stack);
+    existing.stacks.push(stack);
   }
 
   return grouped;

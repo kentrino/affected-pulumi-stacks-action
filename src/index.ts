@@ -38,7 +38,13 @@ export function run(): ActionOutputs {
 
   logResolution(diff, affected.length);
 
-  const stacks = JSON.stringify(affected);
+  const stacks = JSON.stringify(
+    affected.map((stack) => ({
+      project: stack.project,
+      stack: stack.stack,
+      dir: stack.dir,
+    })),
+  );
   const count = String(affected.length);
   writeActionOutputs(env.GITHUB_OUTPUT, stacks, count);
   return { stacks, count };

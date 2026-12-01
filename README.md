@@ -4,9 +4,9 @@ A repository-agnostic GitHub Action that discovers Pulumi projects and stacks fr
 
 ## Features
 
-- **Zero-config stack discovery** — Automatically scans `Pulumi.yaml` (`name` -> `project`, directory -> `dir`) and sibling `Pulumi.<stack>.yaml` files.
+- **Zero-config stack discovery** — Automatically scans `Pulumi.yaml` (`name` -> `project`, directory -> `dir`) and sibling `Pulumi.<stack>.yaml` files. When `Pulumi.yaml` sets `stackConfigDir`, stack files are read from that directory instead.
 - **Unified glob filtering** — Include or exclude stacks per workflow using `<project>/<stack>` patterns with `!` negation (same convention as GitHub Actions `paths`).
-- **Stack-scoped config detection** — Changing `Pulumi.dev.yaml` only triggers the `dev` stack, while changing project source files or `Pulumi.yaml` triggers all stacks in that project.
+- **Stack-scoped config detection** — Changing `Pulumi.dev.yaml` (in the project directory, or in `stackConfigDir` when configured) only triggers the `dev` stack, while changing project source files or `Pulumi.yaml` triggers all stacks in that project.
 - **Global dependencies** — Define shared files or directories (like `pnpm-lock.yaml`, `mise.toml`, or `src/**`) that affect all stacks when changed.
 - **Implicit workflow tracking** — Automatically treats the currently running workflow file (via `GITHUB_WORKFLOW_REF`) as a global dependency.
 - **Fail-safe fallback** — Falls back to all matching stacks when a diff cannot be computed (e.g., `workflow_dispatch` or the initial push of a new branch).
@@ -118,13 +118,19 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
 
 ## How It Works
 
-1. **Discover stacks**: Scans the repository for `Pulumi.yaml` files, reads each project's `name`, and pairs it with every sibling `Pulumi.<stack>.yaml` file.
+1. **Discover stacks**: Scans the repository for `Pulumi.yaml` files, reads each project's `name`, and pairs it with every sibling `Pulumi.<stack>.yaml` file. If the project configures `stackConfigDir`, those stack files are read from that directory instead.
 2. **Filter stacks**: Applies the `stacks` glob patterns (including `!` exclusions) against `<project>/<stack>`.
 3. **Resolve diff**: Compares `HEAD` against `base` (or the event's base commit for `pull_request` / `push`). If a diff cannot be computed (e.g., `workflow_dispatch` or an initial branch push), all filtered stacks are returned.
 4. **Match affected stacks**:
    - If any changed file matches `global-dependencies` or the currently executing workflow file (`GITHUB_WORKFLOW_REF`), all filtered stacks are returned.
-   - If a changed file is `<dir>/Pulumi.<stack>.yaml`, only that specific `<stack>` is included.
+   - If a changed file is `Pulumi.<stack>.yaml` in the project directory (or in `stackConfigDir` when configured), only that specific `<stack>` is included.
    - If any other file under `<dir>/` changed (including `Pulumi.yaml` or source code), all filtered stacks in that project are included.
+
+## Limitations
+
+1. **Stacks without config files**: Stacks that do not have a `Pulumi.<stack>.yaml` (or `.yml`) file in the project directory (or its `stackConfigDir`) are not discovered.
+2. **Out-of-directory source references**: Projects referencing code outside their directory (for example via `main: ../src` or shared workspace packages) must list those paths in `global-dependencies`.
+3. **Reusable workflows (`workflow_call`)**: Inside a reusable workflow, `GITHUB_WORKFLOW_REF` points to the caller workflow, so changes to the called reusable workflow file itself are not automatically tracked (add it to `global-dependencies` if needed).
 
 ## Development
 

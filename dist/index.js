@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
-import { join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 //#region src/glob.ts
 const REGEX_METACHARACTERS = /* @__PURE__ */ new Set([
 	"\\",
@@ -146,29 +146,36 @@ function evaluateAffectedStacks(input) {
 		const matchesGlobal = globalRules.length > 0 && matchesGlobRules(changedFile, globalRules);
 		if (matchesWorkflow || matchesGlobal) return candidates;
 	}
-	const grouped = groupByDir(candidates);
+	const grouped = groupByProject(candidates);
 	const affected = [];
-	for (const changedFile of changedFiles) for (const [dir, dirStacks] of grouped) {
-		const relPath = relativeToProject(dir, changedFile);
-		if (relPath === void 0) continue;
-		const changedStack = STACK_CONFIG_FILE.exec(relPath)?.[1];
-		if (changedStack !== void 0) {
-			for (const stack of dirStacks) if (stack.stack === changedStack) affected.push(stack);
-			continue;
+	for (const changedFile of changedFiles) for (const group of grouped.values()) {
+		const configRelPath = relativeToProject(group.configDir, changedFile);
+		if (configRelPath !== void 0) {
+			const changedStack = STACK_CONFIG_FILE.exec(configRelPath)?.[1];
+			if (changedStack !== void 0) {
+				for (const stack of group.stacks) if (stack.stack === changedStack) affected.push(stack);
+				continue;
+			}
 		}
-		for (const stack of dirStacks) affected.push(stack);
+		if (relativeToProject(group.dir, changedFile) !== void 0) for (const stack of group.stacks) affected.push(stack);
 	}
 	return normalizeStacks(affected);
 }
-function groupByDir(stacks) {
+function groupByProject(stacks) {
 	const grouped = /* @__PURE__ */ new Map();
 	for (const stack of stacks) {
-		const existing = grouped.get(stack.dir);
+		const configDir = stack.stackConfigDir ?? stack.dir;
+		const key = `${stack.dir}\0${configDir}`;
+		const existing = grouped.get(key);
 		if (existing === void 0) {
-			grouped.set(stack.dir, [stack]);
+			grouped.set(key, {
+				dir: stack.dir,
+				configDir,
+				stacks: [stack]
+			});
 			continue;
 		}
-		existing.push(stack);
+		existing.stacks.push(stack);
 	}
 	return grouped;
 }
@@ -321,27 +328,32 @@ const PULUMI_YAML = "Pulumi.yaml";
 const PULUMI_YML = "Pulumi.yml";
 const STACK_FILE_PATTERN = /^Pulumi\.(.+)\.ya?ml$/;
 const DEFAULT_IGNORE_DIRS = [".git", "node_modules"];
-/** Extracts top-level `name:` scalar from Pulumi.yaml / Pulumi.yml without a YAML library.
-* Must handle:
-* - unquoted values (`name: app-infra`)
-* - trailing comments (`name: app-infra # comment`, only when `#` is preceded by whitespace)
-* - single-quoted values (`name: 'app-infra'`, including `''` escaped single quotes and trailing comments)
-* - double-quoted values (`name: "app-infra"`, including basic escapes and trailing comments)
-* - ignoring indented `name:` keys (nested blocks) and comment lines (`# ...`)
-* Returns undefined if not found or empty.
+/** Extracts a top-level YAML scalar without a YAML library.
+* Handles unquoted, single-quoted, and double-quoted values, trailing comments,
+* and ignores indented keys plus comment lines. Returns undefined if missing or empty.
 */
-function parseProjectName(yamlContent) {
+function parseTopLevelScalar(yamlContent, key) {
 	const content = stripBom(yamlContent);
+	const pattern = new RegExp(`^${key}:(.*)$`);
 	for (const line of content.split(/\r?\n/)) {
 		if (line.length === 0 || line.startsWith(" ") || line.startsWith("	") || line.startsWith("#")) continue;
-		const match = /^name:(.*)$/.exec(line);
+		const match = pattern.exec(line);
 		if (match === null) continue;
 		return parseYamlScalar((match[1] ?? "").trimStart());
 	}
 }
+/** Extracts the top-level `name:` scalar from Pulumi.yaml / Pulumi.yml. */
+function parseProjectName(yamlContent) {
+	return parseTopLevelScalar(yamlContent, "name");
+}
+/** Extracts the top-level `stackConfigDir:` scalar from Pulumi.yaml / Pulumi.yml. */
+function parseStackConfigDir(yamlContent) {
+	return parseTopLevelScalar(yamlContent, "stackConfigDir");
+}
 /** Recursively scans `rootDir` for `Pulumi.yaml` (or `Pulumi.yml`, preferring `Pulumi.yaml` if both exist in the same dir),
 * parses `name` (throw an informative Error if a Pulumi project file has no valid `name`),
-* discovers sibling `Pulumi.<stack>.yaml` / `Pulumi.<stack>.yml` files (matching `/^Pulumi\.(.+)\.ya?ml$/`),
+* discovers `Pulumi.<stack>.yaml` / `Pulumi.<stack>.yml` files (matching `/^Pulumi\.(.+)\.ya?ml$/`)
+* next to the project or in `stackConfigDir` when that key is set,
 * converts `dir` to repo-relative POSIX path ("." for root), skips `ignoreDirs` (and does not follow symlinks),
 * and returns `normalizeStacks(results)`.
 */
@@ -373,14 +385,51 @@ function discoverStacks(rootDir, options) {
 		}
 		if (projectFileName === void 0) return;
 		const projectFilePath = join(dir, projectFileName);
-		const project = parseProjectName(readFileSync(projectFilePath, "utf8"));
+		const projectContent = readFileSync(projectFilePath, "utf8");
+		const project = parseProjectName(projectContent);
 		if (project === void 0) throw new Error(`Pulumi project file "${toPosixRelative(root, projectFilePath)}" is missing a valid top-level name`);
 		const repoDir = toRepoDir(root, dir);
-		for (const stack of stackNames) stacks.push({
-			project,
-			stack,
-			dir: repoDir
-		});
+		const rawStackConfigDir = parseStackConfigDir(projectContent);
+		if (rawStackConfigDir === void 0) {
+			for (const stack of stackNames) stacks.push({
+				project,
+				stack,
+				dir: repoDir
+			});
+			return;
+		}
+		const configDir = resolve(dir, rawStackConfigDir);
+		const relToRoot = relative(root, configDir);
+		if (relToRoot.startsWith("..") || isAbsolute(relToRoot)) return;
+		let configEntries;
+		try {
+			configEntries = readdirSync(configDir, { withFileTypes: true });
+		} catch {
+			return;
+		}
+		const configStackNames = /* @__PURE__ */ new Set();
+		for (const entry of configEntries) {
+			if (entry.isSymbolicLink() || !entry.isFile()) continue;
+			const stackName = STACK_FILE_PATTERN.exec(entry.name)?.[1];
+			if (stackName !== void 0) configStackNames.add(stackName);
+		}
+		const repoConfigDir = toRepoDir(root, configDir);
+		for (const stack of configStackNames) {
+			if (repoConfigDir === repoDir) {
+				stacks.push({
+					project,
+					stack,
+					dir: repoDir
+				});
+				continue;
+			}
+			stacks.push({
+				project,
+				stack,
+				dir: repoDir,
+				stackConfigDir: repoConfigDir
+			});
+		}
 	};
 	visit(root);
 	return normalizeStacks(stacks);
@@ -523,7 +572,11 @@ function run() {
 		workflowRef: env.GITHUB_WORKFLOW_REF
 	});
 	logResolution(diff, affected.length);
-	const stacks = JSON.stringify(affected);
+	const stacks = JSON.stringify(affected.map((stack) => ({
+		project: stack.project,
+		stack: stack.stack,
+		dir: stack.dir
+	})));
 	const count = String(affected.length);
 	writeActionOutputs(env.GITHUB_OUTPUT, stacks, count);
 	return {

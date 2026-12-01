@@ -205,6 +205,66 @@ describe("evaluateAffectedStacks", () => {
     ).toEqual([appDev, appProd]);
   });
 
+  it("scopes stack config changes to stackConfigDir when configured", () => {
+    const customDev: PulumiStack = {
+      project: "app-infra",
+      stack: "dev",
+      dir: "packages/app",
+      stackConfigDir: "packages/app/stacks",
+    };
+    const customProd: PulumiStack = {
+      project: "app-infra",
+      stack: "prod",
+      dir: "packages/app",
+      stackConfigDir: "packages/app/stacks",
+    };
+    const externalDev: PulumiStack = {
+      project: "ext-infra",
+      stack: "dev",
+      dir: "packages/ext",
+      stackConfigDir: "configs/ext",
+    };
+    const externalProd: PulumiStack = {
+      project: "ext-infra",
+      stack: "prod",
+      dir: "packages/ext",
+      stackConfigDir: "configs/ext",
+    };
+
+    expect(
+      evaluateAffectedStacks({
+        stacks: [customDev, customProd],
+        diff: {
+          mode: "diff",
+          base: "abc",
+          changedFiles: ["packages/app/stacks/Pulumi.dev.yaml"],
+        },
+      }),
+    ).toEqual([customDev]);
+
+    expect(
+      evaluateAffectedStacks({
+        stacks: [customDev, customProd],
+        diff: {
+          mode: "diff",
+          base: "abc",
+          changedFiles: ["packages/app/stacks/Pulumi.staging.yaml"],
+        },
+      }),
+    ).toEqual([]);
+
+    expect(
+      evaluateAffectedStacks({
+        stacks: [externalDev, externalProd],
+        diff: {
+          mode: "diff",
+          base: "abc",
+          changedFiles: ["configs/ext/Pulumi.dev.yaml"],
+        },
+      }),
+    ).toEqual([externalDev]);
+  });
+
   it("evaluates the root project and does not confuse packages/app with packages/app-2", () => {
     expect(
       evaluateAffectedStacks({

@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { discoverStacks, parseProjectName } from "../src/discovery.js";
+import { discoverStacks, parseProjectName, parseStackConfigDir } from "../src/discovery.js";
 
 const tempDirs: string[] = [];
 
@@ -84,6 +84,20 @@ describe("parseProjectName", () => {
 
   it("returns the first top-level name", () => {
     expect(parseProjectName("name: first\nname: second\n")).toBe("first");
+  });
+});
+
+describe("parseStackConfigDir", () => {
+  it("reads top-level stackConfigDir values and ignores nested keys", () => {
+    expect(parseStackConfigDir("name: app\nstackConfigDir: stacks\n")).toBe("stacks");
+    expect(parseStackConfigDir("name: app\nstackConfigDir: 'config/stacks' # comment\n")).toBe(
+      "config/stacks",
+    );
+    expect(parseStackConfigDir('name: app\nstackConfigDir: "../shared-stacks"\n')).toBe(
+      "../shared-stacks",
+    );
+    expect(parseStackConfigDir("name: app\nconfig:\n  stackConfigDir: nested\n")).toBeUndefined();
+    expect(parseStackConfigDir("name: app\nruntime: nodejs\n")).toBeUndefined();
   });
 });
 
@@ -228,5 +242,64 @@ describe("discoverStacks", () => {
     expect(() => discoverStacks(root)).toThrow(
       'Pulumi project file "Pulumi.yaml" is missing a valid top-level name',
     );
+  });
+
+  it("discovers stacks from stackConfigDir inside or outside the project directory", () => {
+    const root = makeTempDir();
+    writeRepoFile(
+      root,
+      "packages/app/Pulumi.yaml",
+      "name: app-infra\nruntime: nodejs\nstackConfigDir: stacks\n",
+    );
+    writeRepoFile(root, "packages/app/stacks/Pulumi.dev.yaml", "config: {}\n");
+    writeRepoFile(root, "packages/app/stacks/Pulumi.prod.yaml", "config: {}\n");
+    writeRepoFile(root, "packages/app/Pulumi.ignored.yaml", "config: {}\n");
+
+    writeRepoFile(
+      root,
+      "packages/ext/Pulumi.yaml",
+      "name: ext-infra\nruntime: nodejs\nstackConfigDir: ../ext-configs\n",
+    );
+    writeRepoFile(root, "packages/ext-configs/Pulumi.staging.yaml", "config: {}\n");
+
+    expect(discoverStacks(root)).toEqual([
+      {
+        project: "app-infra",
+        stack: "dev",
+        dir: "packages/app",
+        stackConfigDir: "packages/app/stacks",
+      },
+      {
+        project: "app-infra",
+        stack: "prod",
+        dir: "packages/app",
+        stackConfigDir: "packages/app/stacks",
+      },
+      {
+        project: "ext-infra",
+        stack: "staging",
+        dir: "packages/ext",
+        stackConfigDir: "packages/ext-configs",
+      },
+    ]);
+  });
+
+  it("ignores missing stackConfigDir or paths escaping outside the repository root", () => {
+    const root = makeTempDir();
+    const outside = makeTempDir();
+    writeRepoFile(outside, "Pulumi.dev.yaml", "config: {}\n");
+
+    writeRepoFile(
+      root,
+      "packages/missing/Pulumi.yaml",
+      "name: missing-cfg\nstackConfigDir: nonexistent\n",
+    );
+    writeRepoFile(
+      root,
+      "packages/escape/Pulumi.yaml",
+      `name: escape-cfg\nstackConfigDir: ../../../../${outside.slice(1)}\n`,
+    );
+
+    expect(discoverStacks(root)).toEqual([]);
   });
 });

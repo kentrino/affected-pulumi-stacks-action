@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { readdirSync, readFileSync, type Dirent } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { normalizeStacks } from "./types.js";
 import type { PulumiStack } from "./types.js";
 
@@ -13,17 +13,13 @@ export interface DiscoverOptions {
   readonly ignoreDirs?: readonly string[];
 }
 
-/** Extracts top-level `name:` scalar from Pulumi.yaml / Pulumi.yml without a YAML library.
- * Must handle:
- * - unquoted values (`name: app-infra`)
- * - trailing comments (`name: app-infra # comment`, only when `#` is preceded by whitespace)
- * - single-quoted values (`name: 'app-infra'`, including `''` escaped single quotes and trailing comments)
- * - double-quoted values (`name: "app-infra"`, including basic escapes and trailing comments)
- * - ignoring indented `name:` keys (nested blocks) and comment lines (`# ...`)
- * Returns undefined if not found or empty.
+/** Extracts a top-level YAML scalar without a YAML library.
+ * Handles unquoted, single-quoted, and double-quoted values, trailing comments,
+ * and ignores indented keys plus comment lines. Returns undefined if missing or empty.
  */
-export function parseProjectName(yamlContent: string): string | undefined {
+function parseTopLevelScalar(yamlContent: string, key: string): string | undefined {
   const content = stripBom(yamlContent);
+  const pattern = new RegExp(`^${key}:(.*)$`);
 
   for (const line of content.split(/\r?\n/)) {
     if (
@@ -35,7 +31,7 @@ export function parseProjectName(yamlContent: string): string | undefined {
       continue;
     }
 
-    const match = /^name:(.*)$/.exec(line);
+    const match = pattern.exec(line);
     if (match === null) {
       continue;
     }
@@ -46,9 +42,20 @@ export function parseProjectName(yamlContent: string): string | undefined {
   return undefined;
 }
 
+/** Extracts the top-level `name:` scalar from Pulumi.yaml / Pulumi.yml. */
+export function parseProjectName(yamlContent: string): string | undefined {
+  return parseTopLevelScalar(yamlContent, "name");
+}
+
+/** Extracts the top-level `stackConfigDir:` scalar from Pulumi.yaml / Pulumi.yml. */
+export function parseStackConfigDir(yamlContent: string): string | undefined {
+  return parseTopLevelScalar(yamlContent, "stackConfigDir");
+}
+
 /** Recursively scans `rootDir` for `Pulumi.yaml` (or `Pulumi.yml`, preferring `Pulumi.yaml` if both exist in the same dir),
  * parses `name` (throw an informative Error if a Pulumi project file has no valid `name`),
- * discovers sibling `Pulumi.<stack>.yaml` / `Pulumi.<stack>.yml` files (matching `/^Pulumi\.(.+)\.ya?ml$/`),
+ * discovers `Pulumi.<stack>.yaml` / `Pulumi.<stack>.yml` files (matching `/^Pulumi\.(.+)\.ya?ml$/`)
+ * next to the project or in `stackConfigDir` when that key is set,
  * converts `dir` to repo-relative POSIX path ("." for root), skips `ignoreDirs` (and does not follow symlinks),
  * and returns `normalizeStacks(results)`.
  */
@@ -99,7 +106,8 @@ export function discoverStacks(rootDir: string, options?: DiscoverOptions): Pulu
     }
 
     const projectFilePath = join(dir, projectFileName);
-    const project = parseProjectName(readFileSync(projectFilePath, "utf8"));
+    const projectContent = readFileSync(projectFilePath, "utf8");
+    const project = parseProjectName(projectContent);
     if (project === undefined) {
       throw new Error(
         `Pulumi project file "${toPosixRelative(root, projectFilePath)}" is missing a valid top-level name`,
@@ -107,8 +115,46 @@ export function discoverStacks(rootDir: string, options?: DiscoverOptions): Pulu
     }
 
     const repoDir = toRepoDir(root, dir);
-    for (const stack of stackNames) {
-      stacks.push({ project, stack, dir: repoDir });
+    const rawStackConfigDir = parseStackConfigDir(projectContent);
+    if (rawStackConfigDir === undefined) {
+      for (const stack of stackNames) {
+        stacks.push({ project, stack, dir: repoDir });
+      }
+      return;
+    }
+
+    const configDir = resolve(dir, rawStackConfigDir);
+    const relToRoot = relative(root, configDir);
+    if (relToRoot.startsWith("..") || isAbsolute(relToRoot)) {
+      return;
+    }
+
+    let configEntries: Dirent[];
+    try {
+      configEntries = readdirSync(configDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+
+    const configStackNames = new Set<string>();
+    for (const entry of configEntries) {
+      if (entry.isSymbolicLink() || !entry.isFile()) {
+        continue;
+      }
+
+      const stackName = STACK_FILE_PATTERN.exec(entry.name)?.[1];
+      if (stackName !== undefined) {
+        configStackNames.add(stackName);
+      }
+    }
+
+    const repoConfigDir = toRepoDir(root, configDir);
+    for (const stack of configStackNames) {
+      if (repoConfigDir === repoDir) {
+        stacks.push({ project, stack, dir: repoDir });
+        continue;
+      }
+      stacks.push({ project, stack, dir: repoDir, stackConfigDir: repoConfigDir });
     }
   };
 

@@ -385,4 +385,37 @@ describe("dist/index.js", () => {
     expect(result.stdout).toContain("::error::affected-pulumi-stacks-action:");
     expect(result.stdout).toContain("packages/broken/Pulumi.yaml");
   });
+
+  it("supports stackConfigDir and keeps the output matrix schema limited to project, stack, and dir", () => {
+    const dir = initRepo();
+    writeRepoFile(
+      dir,
+      "packages/app/Pulumi.yaml",
+      "name: app-infra\nruntime: nodejs\nstackConfigDir: stacks\n",
+    );
+    writeRepoFile(dir, "packages/app/stacks/Pulumi.dev.yaml", "config: {}\n");
+    writeRepoFile(dir, "packages/app/stacks/Pulumi.prod.yaml", "config: {}\n");
+    const base = commitAll(dir, "initial");
+
+    writeRepoFile(dir, "packages/app/stacks/Pulumi.dev.yaml", "config:\n  changed: true\n");
+    commitAll(dir, "update dev stack config");
+
+    const result = runBundle({
+      GITHUB_WORKSPACE: dir,
+      GITHUB_EVENT_NAME: "push",
+      GITHUB_EVENT_PATH: writeEvent({ before: base }),
+    });
+
+    expectOutputs(result, [appDev]);
+  });
+
+  it("documents known discovery and workflow limitations in README.md", () => {
+    const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
+    const readme = readFileSync(readmePath, "utf8");
+
+    expect(readme).toContain("## Limitations");
+    expect(readme).toContain("stackConfigDir");
+    expect(readme).toContain("GITHUB_WORKFLOW_REF");
+    expect(readme).toContain("global-dependencies");
+  });
 });

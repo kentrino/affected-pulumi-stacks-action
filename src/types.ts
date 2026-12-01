@@ -3,6 +3,8 @@ export interface PulumiStack {
   readonly stack: string;
   /** Repo-relative POSIX path to the project directory ("." for root, "packages/app" for nested). */
   readonly dir: string;
+  /** Optional repo-relative POSIX path to the stack config directory when `stackConfigDir` is configured and differs from `dir`. */
+  readonly stackConfigDir?: string;
 }
 
 export interface GlobRule {
