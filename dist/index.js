@@ -206,7 +206,11 @@ function relativeToProject(dir, changedFile) {
 /** Node's 1 MiB default overflows on diffs touching tens of thousands of files. */
 const GIT_MAX_BUFFER = 268435456;
 const ALL_ZERO_SHA = /^[0]+$/;
-const SUPPORTED_EVENTS = /* @__PURE__ */ new Set(["pull_request", "push"]);
+const SUPPORTED_EVENTS = /* @__PURE__ */ new Set([
+	"merge_group",
+	"pull_request",
+	"push"
+]);
 /** Resolves the Git diff base ref/SHA from explicit `base` input or GitHub Actions event JSON. */
 function resolveDiffBase(context) {
 	const explicitBase = context.base?.trim();
@@ -219,6 +223,7 @@ function resolveDiffBase(context) {
 	const payload = readEventPayload(eventPath);
 	if ("reason" in payload) return payload;
 	if (eventName === "push") return resolvePushBase(payload.value);
+	if (eventName === "merge_group") return resolveMergeGroupBase(payload.value);
 	return resolvePullRequestBase(payload.value);
 }
 /** Computes changed repo-relative POSIX file paths between resolved base and HEAD, or enters fallback mode. */
@@ -278,6 +283,11 @@ function resolvePullRequestBase(payload) {
 	const pullRequest = payload.pull_request;
 	const base = isRecord(pullRequest) ? pullRequest.base : void 0;
 	return normalizeCommitRef(isRecord(base) ? base.sha : void 0, "pull request base SHA");
+}
+function resolveMergeGroupBase(payload) {
+	if (!isRecord(payload)) return { reason: "merge group event payload is not an object" };
+	const mergeGroup = payload.merge_group;
+	return normalizeCommitRef(isRecord(mergeGroup) ? mergeGroup.base_sha : void 0, "merge group base SHA");
 }
 function normalizeCommitRef(value, label) {
 	if (typeof value !== "string") return { reason: `${label} is missing` };

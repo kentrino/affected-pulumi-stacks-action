@@ -192,6 +192,24 @@ describe("resolveDiffBase", () => {
     expect(resolveDiffBase({ eventName: "pull_request", eventPath })).toEqual({ base: sha });
   });
 
+  it("reads the merge_group base SHA and falls back when it is unusable", () => {
+    const sha = "cccccccccccccccccccccccccccccccccccccccc";
+    const eventPath = writeEvent({
+      before: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      merge_group: { base_sha: sha, head_sha: "dddddddddddddddddddddddddddddddddddddddd" },
+    });
+    expect(resolveDiffBase({ eventName: "merge_group", eventPath })).toEqual({ base: sha });
+
+    for (const payload of [{}, { merge_group: {} }, { merge_group: { base_sha: "" } }]) {
+      expect(resolveDiffBase({ eventName: "merge_group", eventPath: writeEvent(payload) })).toEqual(
+        { reason: "merge group base SHA is missing" },
+      );
+    }
+    expect(resolveDiffBase({ eventName: "merge_group", eventPath: writeEvent([]) })).toEqual({
+      reason: "merge group event payload is not an object",
+    });
+  });
+
   it("falls back for pull request payloads without a usable base SHA", () => {
     const notObjects: unknown[] = [null, [], "sha"];
     for (const payload of notObjects) {
@@ -408,6 +426,11 @@ describe("resolveDiff", () => {
 
     const push = writeEvent({ before: base });
     expectDiff(resolveDiff({ cwd: repo, eventName: "push", eventPath: push }), base, [
+      "packages/base/src/main.ts",
+    ]);
+
+    const mergeGroup = writeEvent({ merge_group: { base_sha: base } });
+    expectDiff(resolveDiff({ cwd: repo, eventName: "merge_group", eventPath: mergeGroup }), base, [
       "packages/base/src/main.ts",
     ]);
   });
