@@ -300,6 +300,26 @@ describe("discoverStacks", () => {
       `name: escape-cfg\nstackConfigDir: ../../../../${outside.slice(1)}\n`,
     );
 
+    const warnings: string[] = [];
+    expect(discoverStacks(root, { onWarning: (message) => warnings.push(message) })).toEqual([]);
+    expect(warnings).toHaveLength(2);
+    expect(warnings.join("\n")).toContain(
+      'Pulumi project "missing-cfg" (packages/missing/Pulumi.yaml) sets stackConfigDir "nonexistent", which cannot be read',
+    );
+    expect(warnings.join("\n")).toContain(
+      'Pulumi project "escape-cfg" (packages/escape/Pulumi.yaml) sets stackConfigDir',
+    );
+    expect(warnings.join("\n")).toContain("outside the repository");
     expect(discoverStacks(root)).toEqual([]);
+  });
+
+  it("accepts a stackConfigDir whose name merely starts with two dots", () => {
+    const root = makeTempDir();
+    writeRepoFile(root, "Pulumi.yaml", "name: dotted\nstackConfigDir: ..stacks\n");
+    writeRepoFile(root, "..stacks/Pulumi.dev.yaml", "config: {}\n");
+
+    expect(discoverStacks(root)).toEqual([
+      { project: "dotted", stack: "dev", dir: ".", stackConfigDir: "..stacks" },
+    ]);
   });
 });

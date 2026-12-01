@@ -199,4 +199,34 @@ describe("run logging", () => {
     expect(noticeLine).toContain("nonexistent-ref-100%25");
     expect(captured.trimEnd().split("\n")).toHaveLength(1);
   });
+
+  it("logs a ::warning:: annotation when a stackConfigDir cannot be read", async () => {
+    const { dir } = initProjectRepo();
+    writeRepoFile(dir, "packages/broken/Pulumi.yaml", "name: broken\nstackConfigDir: nope\n");
+    const outputPath = join(makeTempDir(), "github_output.txt");
+    writeFileSync(outputPath, "");
+
+    process.env.GITHUB_WORKSPACE = dir;
+    process.env.GITHUB_OUTPUT = outputPath;
+    process.env.GITHUB_EVENT_NAME = "workflow_dispatch";
+    delete process.env.INPUT_BASE;
+    delete process.env.GITHUB_EVENT_PATH;
+
+    let captured = "";
+    const stdout = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      captured += String(chunk);
+      return true;
+    });
+
+    try {
+      const { run } = await import("../src/index.js");
+      expect(run().count).toBe("2");
+    } finally {
+      stdout.mockRestore();
+    }
+
+    expect(captured).toContain(
+      '::warning::Pulumi project "broken" (packages/broken/Pulumi.yaml) sets stackConfigDir "nope", which cannot be read',
+    );
+  });
 });

@@ -21,7 +21,7 @@ export function run(): ActionOutputs {
   const workspace = env.GITHUB_WORKSPACE;
   const root = workspace !== undefined && workspace.length > 0 ? workspace : process.cwd();
 
-  const discovered = discoverStacks(root);
+  const discovered = discoverStacks(root, { onWarning: logWarning });
   const filtered = filterStacks(discovered, env.INPUT_STACKS);
   const diff = resolveDiff({
     cwd: root,
@@ -62,6 +62,10 @@ function logResolution(diff: DiffResolution, affectedCount: number): void {
   process.stdout.write(
     `Diff mode: base=${diff.base}, changed files=${diff.changedFiles.length}, affected stacks=${affectedCount}\n`,
   );
+}
+
+function logWarning(message: string): void {
+  process.stdout.write(`::warning::${escapeWorkflowCommandData(message)}\n`);
 }
 
 function escapeWorkflowCommandData(value: string): string {
