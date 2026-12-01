@@ -203,6 +203,8 @@ function relativeToProject(dir, changedFile) {
 }
 //#endregion
 //#region src/diff.ts
+/** Node's 1 MiB default overflows on diffs touching tens of thousands of files. */
+const GIT_MAX_BUFFER = 268435456;
 const ALL_ZERO_SHA = /^[0]+$/;
 const SUPPORTED_EVENTS = /* @__PURE__ */ new Set(["pull_request", "push"]);
 /** Resolves the Git diff base ref/SHA from explicit `base` input or GitHub Actions event JSON. */
@@ -305,7 +307,8 @@ function execGit(cwd, args) {
 			"ignore",
 			"pipe",
 			"pipe"
-		]
+		],
+		maxBuffer: GIT_MAX_BUFFER
 	});
 }
 /** Splits `git diff -z` output. Git already prints repo-relative paths with `/` separators on every platform. */
