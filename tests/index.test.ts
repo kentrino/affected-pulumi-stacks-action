@@ -1,55 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { git, makeTempDir, writeRepoFile } from "./helpers.js";
 
 const originalEnv = { ...process.env };
-const tempDirs: string[] = [];
-const hooksDir = mkdtempSync(join(tmpdir(), "pulumi-index-hooks-"));
-
-function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "pulumi-index-"));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function writeRepoFile(root: string, relativePath: string, content: string): void {
-  const absolute = join(root, ...relativePath.split("/"));
-  mkdirSync(join(absolute, ".."), { recursive: true });
-  writeFileSync(absolute, content);
-}
-
-function git(cwd: string, args: readonly string[]): string {
-  return execFileSync(
-    "git",
-    [
-      "-c",
-      "safe.directory=*",
-      "-c",
-      "user.name=Test User",
-      "-c",
-      "user.email=test@example.com",
-      "-c",
-      "commit.gpgsign=false",
-      "-c",
-      `core.hooksPath=${hooksDir}`,
-      ...args,
-    ],
-    {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: "Test User",
-        GIT_AUTHOR_EMAIL: "test@example.com",
-        GIT_COMMITTER_NAME: "Test User",
-        GIT_COMMITTER_EMAIL: "test@example.com",
-      },
-    },
-  );
-}
 
 function initProjectRepo(): { readonly dir: string; readonly base: string } {
   const dir = makeTempDir();
@@ -74,13 +28,6 @@ function restoreEnv(): void {
 
 afterEach(() => {
   restoreEnv();
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-afterAll(() => {
-  rmSync(hooksDir, { recursive: true, force: true });
 });
 
 describe("entrypoint import", () => {

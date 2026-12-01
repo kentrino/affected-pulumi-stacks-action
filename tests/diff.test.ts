@@ -1,81 +1,15 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, afterEach, describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { resolveDiff, resolveDiffBase } from "../src/diff.js";
 import type { DiffResolution } from "../src/diff.js";
-
-const tempDirs: string[] = [];
-const hooksDir = mkdtempSync(join(tmpdir(), "pulumi-git-hooks-"));
-
-function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "pulumi-diff-"));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function writeRepoFile(root: string, relativePath: string, content: string): void {
-  const absolute = join(root, ...relativePath.split("/"));
-  mkdirSync(join(absolute, ".."), { recursive: true });
-  writeFileSync(absolute, content);
-}
-
-function writeEvent(payload: unknown): string {
-  const dir = makeTempDir();
-  const file = join(dir, "event.json");
-  writeFileSync(file, JSON.stringify(payload));
-  return file;
-}
+import { commitAll, git, initRepo, makeTempDir, writeEvent, writeRepoFile } from "./helpers.js";
 
 function writeRawEvent(content: string): string {
   const dir = makeTempDir();
   const file = join(dir, "event.json");
   writeFileSync(file, content);
   return file;
-}
-
-function git(cwd: string, args: readonly string[]): string {
-  return execFileSync(
-    "git",
-    [
-      "-c",
-      "safe.directory=*",
-      "-c",
-      "user.name=Test User",
-      "-c",
-      "user.email=test@example.com",
-      "-c",
-      "commit.gpgsign=false",
-      "-c",
-      `core.hooksPath=${hooksDir}`,
-      ...args,
-    ],
-    {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: "Test User",
-        GIT_AUTHOR_EMAIL: "test@example.com",
-        GIT_COMMITTER_NAME: "Test User",
-        GIT_COMMITTER_EMAIL: "test@example.com",
-      },
-    },
-  );
-}
-
-function initRepo(): string {
-  const dir = makeTempDir();
-  git(dir, ["init", "-b", "main"]);
-  return dir;
-}
-
-function commitAll(dir: string, message: string): string {
-  git(dir, ["add", "-A"]);
-  git(dir, ["commit", "-m", message]);
-  return git(dir, ["rev-parse", "HEAD"]).trim();
 }
 
 function expectDiff(result: DiffResolution, base: string, changedFiles: readonly string[]): void {
@@ -96,16 +30,6 @@ function expectFallback(result: DiffResolution, reasonPart: string): void {
 
   expect(result.reason).toContain(reasonPart);
 }
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-afterAll(() => {
-  rmSync(hooksDir, { recursive: true, force: true });
-});
 
 describe("resolveDiffBase", () => {
   it("uses a trimmed explicit base and ignores the event", () => {

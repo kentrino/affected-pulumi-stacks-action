@@ -1,28 +1,8 @@
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { discoverStacks, parseProjectName, parseStackConfigDir } from "../src/discovery.js";
-
-const tempDirs: string[] = [];
-
-function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "pulumi-discovery-"));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function writeRepoFile(root: string, relativePath: string, content: string): void {
-  const absolute = join(root, ...relativePath.split("/"));
-  mkdirSync(join(absolute, ".."), { recursive: true });
-  writeFileSync(absolute, content);
-}
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+import { makeTempDir, writeRepoFile } from "./helpers.js";
 
 describe("parseProjectName", () => {
   it("reads an unquoted name and keeps a hash that is not a comment", () => {
