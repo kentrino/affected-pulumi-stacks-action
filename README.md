@@ -1,0 +1,131 @@
+# affected-pulumi-stacks-action
+
+A repository-agnostic GitHub Action that discovers Pulumi projects and stacks from `Pulumi.yaml` / `Pulumi.<stack>.yaml` and outputs a matrix of stacks affected by the current Git diff.
+
+## Features
+
+- **Zero-config stack discovery** — Automatically scans `Pulumi.yaml` (`name` -> `project`, directory -> `dir`) and sibling `Pulumi.<stack>.yaml` files.
+- **Unified glob filtering** — Include or exclude stacks per workflow using `<project>/<stack>` patterns with `!` negation (same convention as GitHub Actions `paths`).
+- **Stack-scoped config detection** — Changing `Pulumi.dev.yaml` only triggers the `dev` stack, while changing project source files or `Pulumi.yaml` triggers all stacks in that project.
+- **Global dependencies** — Define shared files or directories (like `pnpm-lock.yaml`, `mise.toml`, or `src/**`) that affect all stacks when changed.
+- **Implicit workflow tracking** — Automatically treats the currently running workflow file (via `GITHUB_WORKFLOW_REF`) as a global dependency.
+- **Fail-safe fallback** — Falls back to all matching stacks when a diff cannot be computed (e.g., `workflow_dispatch` or the initial push of a new branch).
+
+## Usage
+
+### Preview Workflow
+
+```yaml
+name: Pulumi Preview
+
+on:
+  pull_request:
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      stacks: ${{ steps.affected.outputs.stacks }}
+      count: ${{ steps.affected.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: kentrino/affected-pulumi-stacks-action@v1
+        id: affected
+        with:
+          stacks: |
+            **
+            !bootstrap/*
+          global-dependencies: |
+            .env
+            mise.toml
+            pnpm-lock.yaml
+            src/**
+
+  preview:
+    needs: detect
+    if: needs.detect.outputs.count != '0'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.detect.outputs.stacks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pulumi preview
+        uses: pulumi/actions@v6
+        with:
+          command: preview
+          stack-name: ${{ matrix.stack }}
+          work-dir: ${{ matrix.dir }}
+          comment-on-pr: true
+```
+
+### Deploy Workflow
+
+Because the action is intentionally unaware of `preview` vs `deploy` modes, workflow-specific exclusions are expressed directly in `stacks`:
+
+```yaml
+- uses: kentrino/affected-pulumi-stacks-action@v1
+  id: affected
+  with:
+    stacks: |
+      **
+      !bootstrap/*
+      !app-infra/dev
+    global-dependencies: |
+      .env
+      mise.toml
+      pnpm-lock.yaml
+      src/**
+```
+
+> **Note:** Make sure `actions/checkout` runs with `fetch-depth: 0` (or sufficient history) so Git can compute the diff against the base commit.
+
+## Inputs
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `stacks` | `**` | Newline-separated glob patterns matching `<project>/<stack>`. Prefix a pattern with `!` to exclude (e.g., `!bootstrap/*`, `!app-infra/dev`). |
+| `global-dependencies` | `""` | Newline-separated file/directory glob patterns. If any changed file matches, all filtered stacks are marked as affected. |
+| `base` | Auto-detected | Optional Git ref or SHA to override the diff base determined from the GitHub Actions event context. |
+
+## Outputs
+
+| Output | Description |
+| --- | --- |
+| `stacks` | JSON array of affected stacks: `[{"project": "<name>", "stack": "<stack>", "dir": "<path>"}]`. |
+| `count` | Number of affected stacks (useful for skipping downstream jobs with `if: needs.detect.outputs.count != '0'`). |
+
+### Example Output
+
+```json
+[
+  {
+    "project": "app-infra",
+    "stack": "dev",
+    "dir": "packages/app"
+  },
+  {
+    "project": "app-infra",
+    "stack": "prod",
+    "dir": "packages/app"
+  }
+]
+```
+
+## How It Works
+
+1. **Discover stacks**: Scans the repository for `Pulumi.yaml` files, reads each project's `name`, and pairs it with every sibling `Pulumi.<stack>.yaml` file.
+2. **Filter stacks**: Applies the `stacks` glob patterns (including `!` exclusions) against `<project>/<stack>`.
+3. **Resolve diff**: Compares `HEAD` against `base` (or the event's base commit for `pull_request` / `push`). If a diff cannot be computed (e.g., `workflow_dispatch` or an initial branch push), all filtered stacks are returned.
+4. **Match affected stacks**:
+   - If any changed file matches `global-dependencies` or the currently executing workflow file (`GITHUB_WORKFLOW_REF`), all filtered stacks are returned.
+   - If a changed file is `<dir>/Pulumi.<stack>.yaml`, only that specific `<stack>` is included.
+   - If any other file under `<dir>/` changed (including `Pulumi.yaml` or source code), all filtered stacks in that project are included.
+
+## License
+
+MIT
