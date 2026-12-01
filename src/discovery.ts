@@ -11,6 +11,8 @@ const DEFAULT_IGNORE_DIRS: readonly string[] = [".git", "node_modules"];
 export interface DiscoverOptions {
   /** Directory names to skip during recursive traversal. Defaults to [".git", "node_modules"]. */
   readonly ignoreDirs?: readonly string[];
+  /** Receives non-fatal problems, such as a project whose `stackConfigDir` cannot be used. */
+  readonly onWarning?: (message: string) => void;
 }
 
 /** Extracts a top-level YAML scalar without a YAML library.
@@ -125,7 +127,10 @@ export function discoverStacks(rootDir: string, options?: DiscoverOptions): Pulu
 
     const configDir = resolve(dir, rawStackConfigDir);
     const relToRoot = relative(root, configDir);
-    if (relToRoot.startsWith("..") || isAbsolute(relToRoot)) {
+    if (relToRoot === ".." || relToRoot.startsWith(`..${sep}`) || isAbsolute(relToRoot)) {
+      options?.onWarning?.(
+        `Pulumi project "${project}" (${toPosixRelative(root, projectFilePath)}) sets stackConfigDir "${rawStackConfigDir}" outside the repository; no stacks were discovered for it`,
+      );
       return;
     }
 
@@ -133,6 +138,9 @@ export function discoverStacks(rootDir: string, options?: DiscoverOptions): Pulu
     try {
       configEntries = readdirSync(configDir, { withFileTypes: true });
     } catch {
+      options?.onWarning?.(
+        `Pulumi project "${project}" (${toPosixRelative(root, projectFilePath)}) sets stackConfigDir "${rawStackConfigDir}", which cannot be read; no stacks were discovered for it`,
+      );
       return;
     }
 

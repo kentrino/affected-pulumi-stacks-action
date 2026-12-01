@@ -400,11 +400,15 @@ function discoverStacks(rootDir, options) {
 		}
 		const configDir = resolve(dir, rawStackConfigDir);
 		const relToRoot = relative(root, configDir);
-		if (relToRoot.startsWith("..") || isAbsolute(relToRoot)) return;
+		if (relToRoot === ".." || relToRoot.startsWith(`..${sep}`) || isAbsolute(relToRoot)) {
+			options?.onWarning?.(`Pulumi project "${project}" (${toPosixRelative(root, projectFilePath)}) sets stackConfigDir "${rawStackConfigDir}" outside the repository; no stacks were discovered for it`);
+			return;
+		}
 		let configEntries;
 		try {
 			configEntries = readdirSync(configDir, { withFileTypes: true });
 		} catch {
+			options?.onWarning?.(`Pulumi project "${project}" (${toPosixRelative(root, projectFilePath)}) sets stackConfigDir "${rawStackConfigDir}", which cannot be read; no stacks were discovered for it`);
 			return;
 		}
 		const configStackNames = /* @__PURE__ */ new Set();
@@ -558,7 +562,7 @@ function run() {
 	const env = process.env;
 	const workspace = env.GITHUB_WORKSPACE;
 	const root = workspace !== void 0 && workspace.length > 0 ? workspace : process.cwd();
-	const filtered = filterStacks(discoverStacks(root), env.INPUT_STACKS);
+	const filtered = filterStacks(discoverStacks(root, { onWarning: logWarning }), env.INPUT_STACKS);
 	const diff = resolveDiff({
 		cwd: root,
 		base: env.INPUT_BASE,
@@ -591,6 +595,9 @@ function logResolution(diff, affectedCount) {
 		return;
 	}
 	process.stdout.write(`Diff mode: base=${diff.base}, changed files=${diff.changedFiles.length}, affected stacks=${affectedCount}\n`);
+}
+function logWarning(message) {
+	process.stdout.write(`::warning::${escapeWorkflowCommandData(message)}\n`);
 }
 function escapeWorkflowCommandData(value) {
 	return value.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
