@@ -191,11 +191,7 @@ function stripLeadingDotSlash(filePath) {
 //#endregion
 //#region src/diff.ts
 const ALL_ZERO_SHA = /^[0]+$/;
-const SUPPORTED_EVENTS = /* @__PURE__ */ new Set([
-	"pull_request",
-	"pull_request_target",
-	"push"
-]);
+const SUPPORTED_EVENTS = /* @__PURE__ */ new Set(["pull_request", "push"]);
 /** Resolves the Git diff base ref/SHA from explicit `base` input or GitHub Actions event JSON. */
 function resolveDiffBase(context) {
 	const explicitBase = context.base?.trim();

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const ALL_ZERO_SHA = /^[0]+$/;
-const SUPPORTED_EVENTS = new Set(["pull_request", "pull_request_target", "push"]);
+const SUPPORTED_EVENTS = new Set(["pull_request", "push"]);
 
 export type DiffResolution =
   | {

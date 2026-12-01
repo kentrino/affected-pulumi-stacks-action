@@ -146,6 +146,11 @@ describe("resolveDiffBase", () => {
     expect(resolveDiffBase({ eventName: "schedule", eventPath: "/tmp/event.json" })).toEqual({
       reason: 'event "schedule" does not provide a diff base',
     });
+    expect(
+      resolveDiffBase({ eventName: "pull_request_target", eventPath: "/tmp/event.json" }),
+    ).toEqual({
+      reason: 'event "pull_request_target" does not provide a diff base',
+    });
   });
 
   it("falls back when the event path is missing, unreadable, or not JSON", () => {
@@ -177,7 +182,7 @@ describe("resolveDiffBase", () => {
     });
   });
 
-  it("reads pull_request and pull_request_target base SHAs", () => {
+  it("reads pull_request base SHA", () => {
     const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const eventPath = writeEvent({
       before: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -185,9 +190,6 @@ describe("resolveDiffBase", () => {
     });
 
     expect(resolveDiffBase({ eventName: "pull_request", eventPath })).toEqual({ base: sha });
-    expect(resolveDiffBase({ eventName: "pull_request_target", eventPath })).toEqual({
-      base: sha,
-    });
   });
 
   it("falls back for pull request payloads without a usable base SHA", () => {
@@ -219,7 +221,7 @@ describe("resolveDiffBase", () => {
     const allZero = writeEvent({
       pull_request: { base: { sha: "0000000" } },
     });
-    expect(resolveDiffBase({ eventName: "pull_request_target", eventPath: allZero })).toEqual({
+    expect(resolveDiffBase({ eventName: "pull_request", eventPath: allZero })).toEqual({
       reason: "pull request base SHA is an all-zero SHA",
     });
   });
@@ -338,7 +340,7 @@ describe("resolveDiff", () => {
     ]);
   });
 
-  it("resolves pull_request, pull_request_target, and push payloads", () => {
+  it("resolves pull_request and push payloads and falls back on pull_request_target", () => {
     const repo = initRepo();
     writeRepoFile(repo, "README.md", "initial\n");
     const base = commitAll(repo, "initial");
@@ -351,11 +353,12 @@ describe("resolveDiff", () => {
       base,
       ["packages/base/src/main.ts"],
     );
-    expectDiff(
+    expect(
       resolveDiff({ cwd: repo, eventName: "pull_request_target", eventPath: pullRequest }),
-      base,
-      ["packages/base/src/main.ts"],
-    );
+    ).toEqual({
+      mode: "fallback",
+      reason: 'event "pull_request_target" does not provide a diff base',
+    });
 
     const push = writeEvent({ before: base });
     expectDiff(resolveDiff({ cwd: repo, eventName: "push", eventPath: push }), base, [
