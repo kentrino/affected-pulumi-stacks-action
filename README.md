@@ -139,6 +139,7 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
 2. **Filter stacks**: Applies the `stacks` glob patterns (including `!` exclusions) against `<project>/<stack>`.
 3. **Resolve diff**: Picks a base commit and lists the files changed up to `HEAD` (renames count as a deletion plus an addition, so both sides are reported).
    - `pull_request`: merge-base diff (`<base.sha>...HEAD`), so commits that landed only on the base branch are not reported.
+   - `merge_group` (merge queue): merge-base diff from the group's `base_sha`.
    - `push`: direct diff (`<before>..HEAD`), so commits dropped by a force-push are still reported.
    - Explicit `base`: always a merge-base diff (`<base>...HEAD`), on every event including `push`.
    - Anything else falls back to all filtered stacks: `workflow_dispatch`, `schedule`, an initial branch push, a base commit missing from a shallow clone, and `pull_request_target` (its default checkout is the base branch, so there is nothing to compare; pass `base` after checking out the pull request head if you need a diff there).

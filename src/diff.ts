@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 /** Node's 1 MiB default overflows on diffs touching tens of thousands of files. */
 const GIT_MAX_BUFFER = 256 * 1024 * 1024;
 const ALL_ZERO_SHA = /^[0]+$/;
-const SUPPORTED_EVENTS = new Set(["pull_request", "push"]);
+const SUPPORTED_EVENTS = new Set(["merge_group", "pull_request", "push"]);
 
 export type DiffResolution =
   | {
@@ -60,6 +60,10 @@ export function resolveDiffBase(
 
   if (eventName === "push") {
     return resolvePushBase(payload.value);
+  }
+
+  if (eventName === "merge_group") {
+    return resolveMergeGroupBase(payload.value);
   }
 
   return resolvePullRequestBase(payload.value);
@@ -144,6 +148,16 @@ function resolvePullRequestBase(payload: unknown): ResolvedBase {
   const base = isRecord(pullRequest) ? pullRequest.base : undefined;
   const sha = isRecord(base) ? base.sha : undefined;
   return normalizeCommitRef(sha, "pull request base SHA");
+}
+
+function resolveMergeGroupBase(payload: unknown): ResolvedBase {
+  if (!isRecord(payload)) {
+    return { reason: "merge group event payload is not an object" };
+  }
+
+  const mergeGroup = payload.merge_group;
+  const sha = isRecord(mergeGroup) ? mergeGroup.base_sha : undefined;
+  return normalizeCommitRef(sha, "merge group base SHA");
 }
 
 function normalizeCommitRef(value: unknown, label: string): ResolvedBase {
