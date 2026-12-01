@@ -5,27 +5,32 @@
   "description": "GitHub Action that discovers Pulumi stacks affected by the current Git diff.",
   "license": "MIT",
   "type": "module",
-  "engines": {
-    "node": ">=24"
+  "exports": {
+    ".": "./dist/index.js"
   },
-  "main": "dist/index.js",
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node24 --format=esm --minify --tree-shaking=true --legal-comments=none --outfile=dist/index.js",
-    "format": "biome format --write .",
-    "format:check": "biome format .",
-    "lint": "biome lint .",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "build": "vp pack",
+    "check": "vp check",
+    "knip": "knip",
+    "prepare": "vp config",
+    "ready": "vp run check && vp run knip && vp test && vp run build",
+    "test": "vp test"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
-    "@types/node": "^24.19.4",
-    "esbuild": "^0.28.2",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "@types/node": "catalog:",
+    "knip": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
   },
-  "allowScripts": {
-    "esbuild@0.28.2": true,
-    "fsevents@2.3.3": true
-  }
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "11.20.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "packageManager": "pnpm@11.20.0"
 }

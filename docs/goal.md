@@ -37,7 +37,7 @@ In Pulumi monorepos, teams often maintain custom scripts to determine which stac
 - **Keep the bundle small**
   - Prefer Node.js built-in modules (`node:fs`, `node:path`, `node:child_process`, `process.env`) and tiny, tree-shakeable dependencies (or zero runtime dependencies where practical).
   - Avoid pulling in heavy packages (such as `@actions/github` or large YAML/CLI frameworks) when reading `GITHUB_EVENT_PATH`, parsing `name:` from `Pulumi.yaml`, or writing to `GITHUB_OUTPUT` can be done directly with minimal code.
-  - Bundle with tree-shaking and minification so the distributed artifact stays lightweight and fast to start.
+  - Bundle with tree-shaking (without minification so committed `dist/` diffs stay readable) so the distributed artifact stays lightweight and fast to start.
 
 ### Non-Goals
 
@@ -166,7 +166,7 @@ In the deploy workflow, excluding `dev` is a single additional line in `stacks`:
 ## Definition of Done
 
 - `action.yml` and the Node.js Action implementation are complete and runnable.
-- The built bundle is kept small by minimizing runtime dependencies and enabling tree-shaking/minification.
+- The built bundle is kept small by minimizing runtime dependencies and enabling tree-shaking (without minification, keeping committed diffs readable).
 - Automated tests cover:
   - Auto-discovery of `Pulumi.yaml` + `Pulumi.<stack>.yaml` (single-project and monorepo layouts).
   - `stacks` glob inclusion and `!` exclusion (project-level and stack-level).

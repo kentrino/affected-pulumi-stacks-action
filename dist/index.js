@@ -1,7 +1,568 @@
-import{randomBytes as Se}from"node:crypto";import{appendFileSync as be,realpathSync as U}from"node:fs";import{fileURLToPath as ve,pathToFileURL as j}from"node:url";var B=new Set(["\\","^","$",".","+","(",")","|","{","}","[","]"]);function p(e){let n=[];for(let t of e.split(/\r?\n/)){let r=t.trim();if(r.length===0)continue;let i=r.startsWith("!"),o=i?r.slice(1).trim():r;o.startsWith("./")&&(o=o.slice(2)),n.push({pattern:o,negated:i})}return n}function F(e){let n=e.endsWith("/")?`${e}**`:e,t="";for(let r=0;r<n.length;r+=1){let i=n[r];if(i===void 0)break;if(i==="*"){if(n[r+1]==="*"){if(n[r+2]==="/"){t+="(?:[^/]+/)*",r+=2;continue}t+=".*",r+=1;continue}t+="[^/]*";continue}if(i==="?"){t+="[^/]";continue}t+=I(i)}return new RegExp(`^${t}$`)}function L(e,n){return F(e).test(n)}function h(e,n){if(n.length===0)return!1;let t=n.every(r=>r.negated);for(let r of n)L(r.pattern,e)&&(t=!r.negated);return t}function I(e){return B.has(e)?`\\${e}`:e}function W(e,n){return y(e.project,n.project)||y(e.stack,n.stack)||y(e.dir,n.dir)}function l(e){let n=[],t=new Set;for(let r of e){let i=`${r.project}\0${r.stack}\0${r.dir}`;t.has(i)||(t.add(i),n.push(r))}return n.sort(W)}function y(e,n){return e<n?-1:e>n?1:0}var C=/^Pulumi\.([^/]+)\.ya?ml$/;function H(e){let n=e?.trim()??"";if(n.length===0)return;let t=n.indexOf("@");if(t<=0)return;let i=P(n.slice(0,t)).split("/");if(i.length<3)return;let o=P(i.slice(2).join("/"));if(o.length!==0)return o}function R(e){let n=l(e.stacks);if(e.diff.mode==="fallback")return n;if(e.diff.changedFiles.length===0)return[];let t=e.globalDependencies?p(e.globalDependencies):[],r=H(e.workflowRef),i=e.diff.changedFiles.map(a=>M(a));for(let a of i){let s=r!==void 0&&a===r,f=t.length>0&&h(a,t);if(s||f)return n}let o=z(n),c=[];for(let a of i)for(let[s,f]of o){let g=q(s,a);if(g===void 0)continue;let m=C.exec(g)?.[1];if(m!==void 0){for(let d of f)d.stack===m&&c.push(d);continue}for(let d of f)c.push(d)}return l(c)}function z(e){let n=new Map;for(let t of e){let r=n.get(t.dir);if(r===void 0){n.set(t.dir,[t]);continue}r.push(t)}return n}function q(e,n){if(e===".")return n;let t=`${e}/`;if(n.startsWith(t))return n.slice(t.length)}function M(e){let n=e.replaceAll("\\","/");for(;n.startsWith("./");)n=n.slice(2);return n}function P(e){let n=e;for(;n.startsWith("./");)n=n.slice(2);return n}import{execFileSync as K}from"node:child_process";import{readFileSync as J}from"node:fs";var V=/^[0]+$/,Y=new Set(["pull_request","pull_request_target","push"]);function Q(e){let n=e.base?.trim();if(n!==void 0&&n.length>0)return b(n,"explicit base");let t=e.eventName;if(t===void 0||t.length===0)return{reason:"GitHub event name is missing"};if(!Y.has(t))return{reason:`event "${t}" does not provide a diff base`};let r=e.eventPath;if(r===void 0||r.length===0)return{reason:"GitHub event path is missing"};let i=ee(r);return"reason"in i?i:t==="push"?X(i.value):Z(i.value)}function E(e){let n=Q(e);if("reason"in n)return{mode:"fallback",reason:n.reason};let t;try{t=x(e.cwd,["rev-parse","--verify","--quiet",`${n.base}^{commit}`]).trim()}catch(i){return{mode:"fallback",reason:`base commit "${n.base}" is not reachable: ${S(i)}`}}if(t.length===0)return{mode:"fallback",reason:`base commit "${n.base}" is not reachable`};let r;try{r=x(e.cwd,["diff","--name-only","-z",t,"HEAD"])}catch(i){return{mode:"fallback",reason:`git diff against "${t}" failed: ${S(i)}`}}return{mode:"diff",base:t,changedFiles:ne(r)}}function X(e){return k(e)?b(e.before,"push before SHA"):{reason:"push event payload is not an object"}}function Z(e){if(!k(e))return{reason:"pull request event payload is not an object"};let n=e.pull_request,t=k(n)?n.base:void 0,r=k(t)?t.sha:void 0;return b(r,"pull request base SHA")}function b(e,n){if(typeof e!="string")return{reason:`${n} is missing`};let t=e.trim();return t.length===0?{reason:`${n} is missing`}:V.test(t)?{reason:`${n} is an all-zero SHA`}:{base:t}}function ee(e){let n;try{n=J(e,"utf8")}catch(t){return{reason:`unable to read GitHub event payload at "${e}": ${S(t)}`}}try{return{value:JSON.parse(n)}}catch{return{reason:`GitHub event payload is not valid JSON: ${e}`}}}function x(e,n){return K("git",n,{cwd:e,encoding:"utf8",stdio:["ignore","pipe","pipe"]})}function ne(e){let n=[];for(let t of e.split("\0"))t.length!==0&&n.push(te(t));return n}function te(e){let n=e.replaceAll("\\","/");for(;n.startsWith("./");)n=n.slice(2);return n}function k(e){return typeof e=="object"&&e!==null&&!Array.isArray(e)}function S(e){return e instanceof Error?e.message:"unknown error"}import{readdirSync as re,readFileSync as ie}from"node:fs";import{join as $,relative as T,resolve as oe,sep as se}from"node:path";var A="Pulumi.yaml",D="Pulumi.yml",ce=/^Pulumi\.(.+)\.ya?ml$/,ae=[".git","node_modules"];function ue(e){let n=de(e);for(let t of n.split(/\r?\n/)){if(t.length===0||t.startsWith(" ")||t.startsWith("	")||t.startsWith("#"))continue;let r=/^name:(.*)$/.exec(t);if(r!==null)return ge((r[1]??"").trimStart())}}function _(e,n){let t=new Set(n?.ignoreDirs??ae),r=oe(e),i=[],o=c=>{let a=re(c,{withFileTypes:!0}),s,f=new Set;for(let u of a){if(u.isSymbolicLink())continue;if(u.isDirectory()){t.has(u.name)||o($(c,u.name));continue}if(!u.isFile())continue;if(u.name===A){s=A;continue}if(u.name===D&&s===void 0){s=D;continue}let v=ce.exec(u.name)?.[1];v!==void 0&&f.add(v)}if(s===void 0)return;let g=$(c,s),m=ue(ie(g,"utf8"));if(m===void 0)throw new Error(`Pulumi project file "${le(r,g)}" is missing a valid top-level name`);let d=fe(r,c);for(let u of f)i.push({project:m,stack:u,dir:d})};return o(r),l(i)}function fe(e,n){let t=T(e,n);return t===""?".":w(t)}function le(e,n){let t=T(e,n);return t===""?n:w(t)}function w(e){return e.split(se).join("/")}function de(e){return e.charCodeAt(0)===65279?e.slice(1):e}function ge(e){if(e.length!==0)return e.startsWith("'")?pe(e):e.startsWith('"')?he(e):me(e)}function me(e){let n=e.length;for(let r=0;r<e.length;r+=1){if(e[r]!=="#")continue;let i=e[r-1];if(i===void 0||i===" "||i==="	"){n=r;break}}let t=e.slice(0,n).trim();return t.length===0?void 0:t}function pe(e){let n="",t=1,r=!1;for(;t<e.length;t+=1){let i=e[t];if(i!=="'"){n+=i??"";continue}if(e[t+1]==="'"){n+="'",t+=1;continue}r=!0,t+=1;break}if(!(!r||!G(e.slice(t))))return n.length===0?void 0:n}function he(e){let n="",t=1,r=!1;for(;t<e.length;t+=1){let i=e[t];if(i==="\\"){let o=e[t+1];if(o===void 0)return;n+=ke(o),t+=1;continue}if(i==='"'){r=!0,t+=1;break}n+=i??""}if(!(!r||!G(e.slice(t))))return n.length===0?void 0:n}function ke(e){switch(e){case"n":return`
-`;case"r":return"\r";case"t":return"	";case"b":return"\b";case"f":return"\f";case"0":return"\0";case"\\":case'"':case"'":case"/":return e;default:return e}}function G(e){let n=0;for(;n<e.length&&(e[n]===" "||e[n]==="	");)n+=1;let t=e.slice(n);return t.length===0||t.startsWith("#")}var ye="**";function N(e,n){let t=n===void 0||n.trim().length===0?ye:n,r=p(t),i=[];for(let o of e)h(`${o.project}/${o.stack}`,r)&&i.push(o);return l(i)}function Pe(){let e=process.env,n=e.GITHUB_WORKSPACE,t=n!==void 0&&n.length>0?n:process.cwd(),r=_(t),i=N(r,e.INPUT_STACKS),o=E({cwd:t,base:e.INPUT_BASE,eventName:e.GITHUB_EVENT_NAME,eventPath:e.GITHUB_EVENT_PATH}),c=R({stacks:i,diff:o,globalDependencies:e["INPUT_GLOBAL-DEPENDENCIES"],workflowRef:e.GITHUB_WORKFLOW_REF}),a=JSON.stringify(c),s=String(c.length);return Re(e.GITHUB_OUTPUT,a,s),{stacks:a,count:s}}function Re(e,n,t){O(e,"stacks",n),O(e,"count",t)}function O(e,n,t){if(e===void 0||e.length===0){process.stdout.write(`${n}=${t}
-`);return}let r=`ghadelimiter_${Se(16).toString("hex")}`;be(e,`${n}<<${r}
-${t}
-${r}
-`,"utf8")}function xe(){try{Pe()}catch(e){process.stderr.write(`${Ee(e)}
-`),process.exitCode=1}}function Ee(e){return e instanceof Error&&e.message.length>0?`affected-pulumi-stacks-action: ${e.message}`:"affected-pulumi-stacks-action: failed to determine affected stacks"}function $e(){let e=process.argv[1];if(e===void 0||e.length===0)return!1;try{let n=j(U(e)).href,t=j(U(ve(import.meta.url))).href;return n===t}catch{return!1}}$e()&&xe();export{Pe as run};
+import { randomBytes } from "node:crypto";
+import { appendFileSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
+import { join, relative, resolve, sep } from "node:path";
+//#region src/glob.ts
+const REGEX_METACHARACTERS = /* @__PURE__ */ new Set([
+	"\\",
+	"^",
+	"$",
+	".",
+	"+",
+	"(",
+	")",
+	"|",
+	"{",
+	"}",
+	"[",
+	"]"
+]);
+/** Splits on /\r?\n/, trims each line, drops blank lines, handles leading "!" negation (strip leading "./" on pattern if present). */
+function parseGlobRules(input) {
+	const rules = [];
+	for (const line of input.split(/\r?\n/)) {
+		const trimmed = line.trim();
+		if (trimmed.length === 0) continue;
+		const negated = trimmed.startsWith("!");
+		let pattern = negated ? trimmed.slice(1).trim() : trimmed;
+		if (pattern.startsWith("./")) pattern = pattern.slice(2);
+		rules.push({
+			pattern,
+			negated
+		});
+	}
+	return rules;
+}
+/**
+* Compiles a POSIX glob pattern into a RegExp.
+*
+* `**` matches zero or more characters, including `/`. A globstar followed by `/`
+* matches zero or more directory segments, so it matches both `a.ts` and `x/y/a.ts`,
+* `a` + globstar + `b` matches `a/b` and `a/x/b`, and `dir` + globstar matches everything
+* under `dir/`. `*` matches zero or more non-`/` characters, including leading dots such
+* as `.env`. `?` matches a single non-`/` character. A trailing `/` matches everything
+* under that directory (`dir/` is treated as `dir` + globstar). Regex metacharacters are escaped.
+*/
+function compileGlob(pattern) {
+	const normalized = pattern.endsWith("/") ? `${pattern}**` : pattern;
+	let source = "";
+	for (let index = 0; index < normalized.length; index += 1) {
+		const char = normalized[index];
+		if (char === void 0) break;
+		if (char === "*") {
+			if (normalized[index + 1] === "*") {
+				if (normalized[index + 2] === "/") {
+					source += "(?:[^/]+/)*";
+					index += 2;
+					continue;
+				}
+				source += ".*";
+				index += 1;
+				continue;
+			}
+			source += "[^/]*";
+			continue;
+		}
+		if (char === "?") {
+			source += "[^/]";
+			continue;
+		}
+		source += escapeLiteral(char);
+	}
+	return new RegExp(`^${source}$`);
+}
+function matchGlob(pattern, target) {
+	return compileGlob(pattern).test(target);
+}
+/** Evaluates rules in order against `target`:
+* - Empty rules -> false.
+* - If all rules are negated (no positive rules), start with `included = true`; otherwise start with `included = false`.
+* - For each rule: if `matchGlob(rule.pattern, target)` is true, set `included = !rule.negated`.
+* - This supports ordered re-inclusion/exclusion like `**`, `!bootstrap/*`, `bootstrap/dev`.
+*/
+function matchesGlobRules(target, rules) {
+	if (rules.length === 0) return false;
+	let included = rules.every((rule) => rule.negated);
+	for (const rule of rules) if (matchGlob(rule.pattern, target)) included = !rule.negated;
+	return included;
+}
+function escapeLiteral(char) {
+	if (REGEX_METACHARACTERS.has(char)) return `\\${char}`;
+	return char;
+}
+//#endregion
+//#region src/types.ts
+/** Deterministic code-unit comparator: project -> stack -> dir. */
+function compareStacks(a, b) {
+	return compareCodeUnits(a.project, b.project) || compareCodeUnits(a.stack, b.stack) || compareCodeUnits(a.dir, b.dir);
+}
+/** Deduplicates stacks (by project, stack, dir) and sorts deterministically via compareStacks. */
+function normalizeStacks(stacks) {
+	const unique = [];
+	const seen = /* @__PURE__ */ new Set();
+	for (const stack of stacks) {
+		const key = `${stack.project}\0${stack.stack}\0${stack.dir}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		unique.push(stack);
+	}
+	return unique.sort(compareStacks);
+}
+function compareCodeUnits(left, right) {
+	if (left < right) return -1;
+	if (left > right) return 1;
+	return 0;
+}
+//#endregion
+//#region src/affected.ts
+const STACK_CONFIG_FILE = /^Pulumi\.([^/]+)\.ya?ml$/;
+/**
+* Extracts repo-relative workflow path from `GITHUB_WORKFLOW_REF`.
+* Example: "owner/repo/.github/workflows/ci.yml@refs/heads/main" -> ".github/workflows/ci.yml".
+* Returns undefined if missing or malformed.
+*/
+function parseWorkflowPath(workflowRef) {
+	const trimmed = workflowRef?.trim() ?? "";
+	if (trimmed.length === 0) return;
+	const atIndex = trimmed.indexOf("@");
+	if (atIndex <= 0) return;
+	const segments = stripLeadingDotSlash(trimmed.slice(0, atIndex)).split("/");
+	if (segments.length < 3) return;
+	const remainder = stripLeadingDotSlash(segments.slice(2).join("/"));
+	if (remainder.length === 0) return;
+	return remainder;
+}
+/** Evaluates which eligible candidate stacks are affected by the diff. */
+function evaluateAffectedStacks(input) {
+	const candidates = normalizeStacks(input.stacks);
+	if (input.diff.mode === "fallback") return candidates;
+	if (input.diff.changedFiles.length === 0) return [];
+	const globalRules = input.globalDependencies ? parseGlobRules(input.globalDependencies) : [];
+	const workflowPath = parseWorkflowPath(input.workflowRef);
+	const changedFiles = input.diff.changedFiles.map((file) => normalizeRepoPath$1(file));
+	for (const changedFile of changedFiles) {
+		const matchesWorkflow = workflowPath !== void 0 && changedFile === workflowPath;
+		const matchesGlobal = globalRules.length > 0 && matchesGlobRules(changedFile, globalRules);
+		if (matchesWorkflow || matchesGlobal) return candidates;
+	}
+	const grouped = groupByDir(candidates);
+	const affected = [];
+	for (const changedFile of changedFiles) for (const [dir, dirStacks] of grouped) {
+		const relPath = relativeToProject(dir, changedFile);
+		if (relPath === void 0) continue;
+		const changedStack = STACK_CONFIG_FILE.exec(relPath)?.[1];
+		if (changedStack !== void 0) {
+			for (const stack of dirStacks) if (stack.stack === changedStack) affected.push(stack);
+			continue;
+		}
+		for (const stack of dirStacks) affected.push(stack);
+	}
+	return normalizeStacks(affected);
+}
+function groupByDir(stacks) {
+	const grouped = /* @__PURE__ */ new Map();
+	for (const stack of stacks) {
+		const existing = grouped.get(stack.dir);
+		if (existing === void 0) {
+			grouped.set(stack.dir, [stack]);
+			continue;
+		}
+		existing.push(stack);
+	}
+	return grouped;
+}
+function relativeToProject(dir, changedFile) {
+	if (dir === ".") return changedFile;
+	const prefix = `${dir}/`;
+	if (!changedFile.startsWith(prefix)) return;
+	return changedFile.slice(prefix.length);
+}
+function normalizeRepoPath$1(filePath) {
+	let normalized = filePath.replaceAll("\\", "/");
+	while (normalized.startsWith("./")) normalized = normalized.slice(2);
+	return normalized;
+}
+function stripLeadingDotSlash(filePath) {
+	let normalized = filePath;
+	while (normalized.startsWith("./")) normalized = normalized.slice(2);
+	return normalized;
+}
+//#endregion
+//#region src/diff.ts
+const ALL_ZERO_SHA = /^[0]+$/;
+const SUPPORTED_EVENTS = /* @__PURE__ */ new Set([
+	"pull_request",
+	"pull_request_target",
+	"push"
+]);
+/** Resolves the Git diff base ref/SHA from explicit `base` input or GitHub Actions event JSON. */
+function resolveDiffBase(context) {
+	const explicitBase = context.base?.trim();
+	if (explicitBase !== void 0 && explicitBase.length > 0) return normalizeCommitRef(explicitBase, "explicit base");
+	const eventName = context.eventName;
+	if (eventName === void 0 || eventName.length === 0) return { reason: "GitHub event name is missing" };
+	if (!SUPPORTED_EVENTS.has(eventName)) return { reason: `event "${eventName}" does not provide a diff base` };
+	const eventPath = context.eventPath;
+	if (eventPath === void 0 || eventPath.length === 0) return { reason: "GitHub event path is missing" };
+	const payload = readEventPayload(eventPath);
+	if ("reason" in payload) return payload;
+	if (eventName === "push") return resolvePushBase(payload.value);
+	return resolvePullRequestBase(payload.value);
+}
+/** Computes changed repo-relative POSIX file paths between resolved base and HEAD, or enters fallback mode. */
+function resolveDiff(context) {
+	const resolvedBase = resolveDiffBase(context);
+	if ("reason" in resolvedBase) return {
+		mode: "fallback",
+		reason: resolvedBase.reason
+	};
+	let resolvedSha;
+	try {
+		resolvedSha = execGit(context.cwd, [
+			"rev-parse",
+			"--verify",
+			"--quiet",
+			`${resolvedBase.base}^{commit}`
+		]).trim();
+	} catch (error) {
+		return {
+			mode: "fallback",
+			reason: `base commit "${resolvedBase.base}" is not reachable: ${errorMessage(error)}`
+		};
+	}
+	if (resolvedSha.length === 0) return {
+		mode: "fallback",
+		reason: `base commit "${resolvedBase.base}" is not reachable`
+	};
+	let diffOutput;
+	try {
+		diffOutput = execGit(context.cwd, [
+			"diff",
+			"--name-only",
+			"-z",
+			resolvedSha,
+			"HEAD"
+		]);
+	} catch (error) {
+		return {
+			mode: "fallback",
+			reason: `git diff against "${resolvedSha}" failed: ${errorMessage(error)}`
+		};
+	}
+	return {
+		mode: "diff",
+		base: resolvedSha,
+		changedFiles: parseDiffPaths(diffOutput)
+	};
+}
+function resolvePushBase(payload) {
+	if (!isRecord(payload)) return { reason: "push event payload is not an object" };
+	return normalizeCommitRef(payload.before, "push before SHA");
+}
+function resolvePullRequestBase(payload) {
+	if (!isRecord(payload)) return { reason: "pull request event payload is not an object" };
+	const pullRequest = payload.pull_request;
+	const base = isRecord(pullRequest) ? pullRequest.base : void 0;
+	return normalizeCommitRef(isRecord(base) ? base.sha : void 0, "pull request base SHA");
+}
+function normalizeCommitRef(value, label) {
+	if (typeof value !== "string") return { reason: `${label} is missing` };
+	const trimmed = value.trim();
+	if (trimmed.length === 0) return { reason: `${label} is missing` };
+	if (ALL_ZERO_SHA.test(trimmed)) return { reason: `${label} is an all-zero SHA` };
+	return { base: trimmed };
+}
+function readEventPayload(eventPath) {
+	let content;
+	try {
+		content = readFileSync(eventPath, "utf8");
+	} catch (error) {
+		return { reason: `unable to read GitHub event payload at "${eventPath}": ${errorMessage(error)}` };
+	}
+	try {
+		return { value: JSON.parse(content) };
+	} catch {
+		return { reason: `GitHub event payload is not valid JSON: ${eventPath}` };
+	}
+}
+function execGit(cwd, args) {
+	return execFileSync("git", args, {
+		cwd,
+		encoding: "utf8",
+		stdio: [
+			"ignore",
+			"pipe",
+			"pipe"
+		]
+	});
+}
+function parseDiffPaths(output) {
+	const files = [];
+	for (const entry of output.split("\0")) {
+		if (entry.length === 0) continue;
+		files.push(normalizeRepoPath(entry));
+	}
+	return files;
+}
+function normalizeRepoPath(filePath) {
+	let normalized = filePath.replaceAll("\\", "/");
+	while (normalized.startsWith("./")) normalized = normalized.slice(2);
+	return normalized;
+}
+function isRecord(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function errorMessage(error) {
+	if (error instanceof Error) return error.message;
+	return "unknown error";
+}
+//#endregion
+//#region src/discovery.ts
+const PULUMI_YAML = "Pulumi.yaml";
+const PULUMI_YML = "Pulumi.yml";
+const STACK_FILE_PATTERN = /^Pulumi\.(.+)\.ya?ml$/;
+const DEFAULT_IGNORE_DIRS = [".git", "node_modules"];
+/** Extracts top-level `name:` scalar from Pulumi.yaml / Pulumi.yml without a YAML library.
+* Must handle:
+* - unquoted values (`name: app-infra`)
+* - trailing comments (`name: app-infra # comment`, only when `#` is preceded by whitespace)
+* - single-quoted values (`name: 'app-infra'`, including `''` escaped single quotes and trailing comments)
+* - double-quoted values (`name: "app-infra"`, including basic escapes and trailing comments)
+* - ignoring indented `name:` keys (nested blocks) and comment lines (`# ...`)
+* Returns undefined if not found or empty.
+*/
+function parseProjectName(yamlContent) {
+	const content = stripBom(yamlContent);
+	for (const line of content.split(/\r?\n/)) {
+		if (line.length === 0 || line.startsWith(" ") || line.startsWith("	") || line.startsWith("#")) continue;
+		const match = /^name:(.*)$/.exec(line);
+		if (match === null) continue;
+		return parseYamlScalar((match[1] ?? "").trimStart());
+	}
+}
+/** Recursively scans `rootDir` for `Pulumi.yaml` (or `Pulumi.yml`, preferring `Pulumi.yaml` if both exist in the same dir),
+* parses `name` (throw an informative Error if a Pulumi project file has no valid `name`),
+* discovers sibling `Pulumi.<stack>.yaml` / `Pulumi.<stack>.yml` files (matching `/^Pulumi\.(.+)\.ya?ml$/`),
+* converts `dir` to repo-relative POSIX path ("." for root), skips `ignoreDirs` (and does not follow symlinks),
+* and returns `normalizeStacks(results)`.
+*/
+function discoverStacks(rootDir, options) {
+	const ignoreDirs = new Set(options?.ignoreDirs ?? DEFAULT_IGNORE_DIRS);
+	const root = resolve(rootDir);
+	const stacks = [];
+	const visit = (dir) => {
+		const entries = readdirSync(dir, { withFileTypes: true });
+		let projectFileName;
+		const stackNames = /* @__PURE__ */ new Set();
+		for (const entry of entries) {
+			if (entry.isSymbolicLink()) continue;
+			if (entry.isDirectory()) {
+				if (!ignoreDirs.has(entry.name)) visit(join(dir, entry.name));
+				continue;
+			}
+			if (!entry.isFile()) continue;
+			if (entry.name === PULUMI_YAML) {
+				projectFileName = PULUMI_YAML;
+				continue;
+			}
+			if (entry.name === PULUMI_YML && projectFileName === void 0) {
+				projectFileName = PULUMI_YML;
+				continue;
+			}
+			const stackName = STACK_FILE_PATTERN.exec(entry.name)?.[1];
+			if (stackName !== void 0) stackNames.add(stackName);
+		}
+		if (projectFileName === void 0) return;
+		const projectFilePath = join(dir, projectFileName);
+		const project = parseProjectName(readFileSync(projectFilePath, "utf8"));
+		if (project === void 0) throw new Error(`Pulumi project file "${toPosixRelative(root, projectFilePath)}" is missing a valid top-level name`);
+		const repoDir = toRepoDir(root, dir);
+		for (const stack of stackNames) stacks.push({
+			project,
+			stack,
+			dir: repoDir
+		});
+	};
+	visit(root);
+	return normalizeStacks(stacks);
+}
+function toRepoDir(root, dir) {
+	const repoRelative = relative(root, dir);
+	if (repoRelative === "") return ".";
+	return toPosix(repoRelative);
+}
+function toPosixRelative(root, filePath) {
+	const repoRelative = relative(root, filePath);
+	if (repoRelative === "") return filePath;
+	return toPosix(repoRelative);
+}
+function toPosix(filePath) {
+	return filePath.split(sep).join("/");
+}
+function stripBom(content) {
+	if (content.charCodeAt(0) === 65279) return content.slice(1);
+	return content;
+}
+function parseYamlScalar(raw) {
+	if (raw.length === 0) return;
+	if (raw.startsWith("'")) return parseSingleQuoted(raw);
+	if (raw.startsWith("\"")) return parseDoubleQuoted(raw);
+	return parseUnquoted(raw);
+}
+function parseUnquoted(raw) {
+	let end = raw.length;
+	for (let index = 0; index < raw.length; index += 1) {
+		if (raw[index] !== "#") continue;
+		const previous = raw[index - 1];
+		if (previous === void 0 || previous === " " || previous === "	") {
+			end = index;
+			break;
+		}
+	}
+	const value = raw.slice(0, end).trim();
+	return value.length === 0 ? void 0 : value;
+}
+function parseSingleQuoted(raw) {
+	let value = "";
+	let index = 1;
+	let closed = false;
+	for (; index < raw.length; index += 1) {
+		const char = raw[index];
+		if (char !== "'") {
+			value += char ?? "";
+			continue;
+		}
+		if (raw[index + 1] === "'") {
+			value += "'";
+			index += 1;
+			continue;
+		}
+		closed = true;
+		index += 1;
+		break;
+	}
+	if (!closed || !hasOnlyTrailingComment(raw.slice(index))) return;
+	return value.length === 0 ? void 0 : value;
+}
+function parseDoubleQuoted(raw) {
+	let value = "";
+	let index = 1;
+	let closed = false;
+	for (; index < raw.length; index += 1) {
+		const char = raw[index];
+		if (char === "\\") {
+			const escaped = raw[index + 1];
+			if (escaped === void 0) return;
+			value += decodeEscape(escaped);
+			index += 1;
+			continue;
+		}
+		if (char === "\"") {
+			closed = true;
+			index += 1;
+			break;
+		}
+		value += char ?? "";
+	}
+	if (!closed || !hasOnlyTrailingComment(raw.slice(index))) return;
+	return value.length === 0 ? void 0 : value;
+}
+function decodeEscape(char) {
+	switch (char) {
+		case "n": return "\n";
+		case "r": return "\r";
+		case "t": return "	";
+		case "b": return "\b";
+		case "f": return "\f";
+		case "0": return "\0";
+		case "\\":
+		case "\"":
+		case "'":
+		case "/": return char;
+		default: return char;
+	}
+}
+function hasOnlyTrailingComment(rest) {
+	let index = 0;
+	while (index < rest.length && (rest[index] === " " || rest[index] === "	")) index += 1;
+	const remainder = rest.slice(index);
+	return remainder.length === 0 || remainder.startsWith("#");
+}
+//#endregion
+//#region src/filter.ts
+const DEFAULT_STACKS_FILTER = "**";
+/** Filters stacks by evaluating `patternsInput` (defaults to "**" when undefined or whitespace-only)
+* against `${stack.project}/${stack.stack}`, returning normalized (deduplicated & sorted) stacks.
+*/
+function filterStacks(stacks, patternsInput) {
+	const rules = parseGlobRules(patternsInput === void 0 || patternsInput.trim().length === 0 ? DEFAULT_STACKS_FILTER : patternsInput);
+	const selected = [];
+	for (const stack of stacks) if (matchesGlobRules(`${stack.project}/${stack.stack}`, rules)) selected.push(stack);
+	return normalizeStacks(selected);
+}
+//#endregion
+//#region src/index.ts
+/**
+* Discovers Pulumi stacks, filters them, resolves the Git diff, and writes
+* `stacks` and `count` for the current GitHub Actions step.
+*/
+function run() {
+	const env = process.env;
+	const workspace = env.GITHUB_WORKSPACE;
+	const root = workspace !== void 0 && workspace.length > 0 ? workspace : process.cwd();
+	const affected = evaluateAffectedStacks({
+		stacks: filterStacks(discoverStacks(root), env.INPUT_STACKS),
+		diff: resolveDiff({
+			cwd: root,
+			base: env.INPUT_BASE,
+			eventName: env.GITHUB_EVENT_NAME,
+			eventPath: env.GITHUB_EVENT_PATH
+		}),
+		globalDependencies: env["INPUT_GLOBAL-DEPENDENCIES"],
+		workflowRef: env.GITHUB_WORKFLOW_REF
+	});
+	const stacks = JSON.stringify(affected);
+	const count = String(affected.length);
+	writeActionOutputs(env.GITHUB_OUTPUT, stacks, count);
+	return {
+		stacks,
+		count
+	};
+}
+function writeActionOutputs(outputFile, stacks, count) {
+	writeOutput(outputFile, "stacks", stacks);
+	writeOutput(outputFile, "count", count);
+}
+function writeOutput(outputFile, name, value) {
+	if (outputFile === void 0 || outputFile.length === 0) {
+		process.stdout.write(`${name}=${value}\n`);
+		return;
+	}
+	const delimiter = `ghadelimiter_${randomBytes(16).toString("hex")}`;
+	appendFileSync(outputFile, `${name}<<${delimiter}\n${value}\n${delimiter}\n`, "utf8");
+}
+function main() {
+	try {
+		run();
+	} catch (error) {
+		process.stderr.write(`${formatError(error)}\n`);
+		process.exitCode = 1;
+	}
+}
+function formatError(error) {
+	if (error instanceof Error && error.message.length > 0) return `affected-pulumi-stacks-action: ${error.message}`;
+	return "affected-pulumi-stacks-action: failed to determine affected stacks";
+}
+function isDirectRun() {
+	const entrypoint = process.argv[1];
+	if (entrypoint === void 0 || entrypoint.length === 0) return false;
+	try {
+		return pathToFileURL(realpathSync(entrypoint)).href === pathToFileURL(realpathSync(fileURLToPath(import.meta.url))).href;
+	} catch {
+		return false;
+	}
+}
+if (isDirectRun()) main();
+//#endregion
+export { run };

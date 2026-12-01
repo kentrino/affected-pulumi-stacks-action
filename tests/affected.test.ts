@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vite-plus/test";
 import { evaluateAffectedStacks, parseWorkflowPath } from "../src/affected.js";
 import { resolveDiff } from "../src/diff.js";
 import type { PulumiStack } from "../src/types.js";

@@ -2,7 +2,7 @@ import { matchesGlobRules, parseGlobRules } from "./glob.js";
 import { normalizeStacks } from "./types.js";
 import type { PulumiStack } from "./types.js";
 
-export const DEFAULT_STACKS_FILTER = "**";
+const DEFAULT_STACKS_FILTER = "**";
 
 /** Filters stacks by evaluating `patternsInput` (defaults to "**" when undefined or whitespace-only)
  * against `${stack.project}/${stack.stack}`, returning normalized (deduplicated & sorted) stacks.

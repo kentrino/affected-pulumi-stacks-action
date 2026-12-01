@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { filterStacks } from "../src/filter.js";
 import type { PulumiStack } from "../src/types.js";
 

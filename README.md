@@ -86,18 +86,18 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
 
 ## Inputs
 
-| Input | Default | Description |
-| --- | --- | --- |
-| `stacks` | `**` | Newline-separated glob patterns matching `<project>/<stack>`. Prefix a pattern with `!` to exclude (e.g., `!bootstrap/*`, `!app-infra/dev`). |
-| `global-dependencies` | `""` | Newline-separated file/directory glob patterns. If any changed file matches, all filtered stacks are marked as affected. |
-| `base` | Auto-detected | Optional Git ref or SHA to override the diff base determined from the GitHub Actions event context. |
+| Input                 | Default       | Description                                                                                                                                  |
+| --------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stacks`              | `**`          | Newline-separated glob patterns matching `<project>/<stack>`. Prefix a pattern with `!` to exclude (e.g., `!bootstrap/*`, `!app-infra/dev`). |
+| `global-dependencies` | `""`          | Newline-separated file/directory glob patterns. If any changed file matches, all filtered stacks are marked as affected.                     |
+| `base`                | Auto-detected | Optional Git ref or SHA to override the diff base determined from the GitHub Actions event context.                                          |
 
 ## Outputs
 
-| Output | Description |
-| --- | --- |
-| `stacks` | JSON array of affected stacks: `[{"project": "<name>", "stack": "<stack>", "dir": "<path>"}]`. |
-| `count` | Number of affected stacks (useful for skipping downstream jobs with `if: needs.detect.outputs.count != '0'`). |
+| Output   | Description                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------- |
+| `stacks` | JSON array of affected stacks: `[{"project": "<name>", "stack": "<stack>", "dir": "<path>"}]`.                |
+| `count`  | Number of affected stacks (useful for skipping downstream jobs with `if: needs.detect.outputs.count != '0'`). |
 
 ### Example Output
 
@@ -128,18 +128,14 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
 
 ## Development
 
-The action targets **Node.js 24** (`node24` on GitHub Actions). Local development uses the same major version.
+The action targets **Node.js 24** (`node24` on GitHub Actions) and uses [Vite+](https://viteplus.dev/) (`vp`).
 
 ```bash
-npm ci
-npm run lint
-npm run format:check
-npm run typecheck
-npm test
-npm run build
+vp install
+vp run ready
 ```
 
-`npm run build` bundles `src/index.ts` into a minified, tree-shaken `dist/index.js` with no runtime dependencies.
+`vp pack` (`vp run build`) bundles `src/index.ts` into a tree-shaken, unminified `dist/index.js` with no runtime dependencies.
 
 ## License
 
