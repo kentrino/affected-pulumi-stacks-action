@@ -86,11 +86,11 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
 
 ## Inputs
 
-| Input                 | Default       | Description                                                                                                                                  |
-| --------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stacks`              | `**`          | Newline-separated glob patterns matching `<project>/<stack>`. Prefix a pattern with `!` to exclude (e.g., `!bootstrap/*`, `!app-infra/dev`). |
-| `global-dependencies` | `""`          | Newline-separated file/directory glob patterns. If any changed file matches, all filtered stacks are marked as affected.                     |
-| `base`                | Auto-detected | Optional Git ref or SHA to override the diff base determined from the GitHub Actions event context.                                          |
+| Input                 | Default       | Description                                                                                                                                     |
+| --------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stacks`              | `**`          | Newline-separated glob patterns matching `<project>/<stack>`. Prefix a pattern with `!` to exclude (e.g., `!bootstrap/*`, `!app-infra/dev`).    |
+| `global-dependencies` | `""`          | Newline-separated file/directory glob patterns. If any changed file matches, all filtered stacks are marked as affected.                        |
+| `base`                | Auto-detected | Optional Git ref or SHA to override the diff base determined from the GitHub Actions event context. Compared with `HEAD` from their merge base. |
 
 ## Outputs
 
@@ -120,7 +120,12 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
 
 1. **Discover stacks**: Scans the repository for `Pulumi.yaml` files, reads each project's `name`, and pairs it with every sibling `Pulumi.<stack>.yaml` file. If the project configures `stackConfigDir`, those stack files are read from that directory instead.
 2. **Filter stacks**: Applies the `stacks` glob patterns (including `!` exclusions) against `<project>/<stack>`.
-3. **Resolve diff**: Compares `HEAD` against `base` (or the event's base commit for `pull_request` / `push`). If a diff cannot be computed (e.g., `workflow_dispatch` or an initial branch push), all filtered stacks are returned.
+3. **Resolve diff**: Picks a base commit and lists the files changed up to `HEAD` (renames count as a deletion plus an addition, so both sides are reported).
+   - `pull_request`: merge-base diff (`<base.sha>...HEAD`), so commits that landed only on the base branch are not reported.
+   - `push`: direct diff (`<before>..HEAD`), so commits dropped by a force-push are still reported.
+   - Explicit `base`: always a merge-base diff (`<base>...HEAD`), on every event including `push`.
+   - Anything else falls back to all filtered stacks: `workflow_dispatch`, `schedule`, an initial branch push, a base commit missing from a shallow clone, and `pull_request_target` (its default checkout is the base branch, so there is nothing to compare; pass `base` after checking out the pull request head if you need a diff there).
+   - The step log shows which mode was used and, for a fallback, the reason.
 4. **Match affected stacks**:
    - If any changed file matches `global-dependencies` or the currently executing workflow file (`GITHUB_WORKFLOW_REF`), all filtered stacks are returned.
    - If a changed file is `Pulumi.<stack>.yaml` in the project directory (or in `stackConfigDir` when configured), only that specific `<stack>` is included.

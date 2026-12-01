@@ -11,7 +11,7 @@ inputs:
     required: false
     default: ""
   base:
-    description: Optional Git ref or SHA to override the diff base. Auto-detected from the GitHub event when empty.
+    description: Optional Git ref or SHA to override the diff base (compared with HEAD from their merge base). Auto-detected from the GitHub event when empty.
     required: false
     default: ""
 

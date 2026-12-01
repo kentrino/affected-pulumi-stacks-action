@@ -87,9 +87,11 @@ In Pulumi monorepos, teams often maintain custom scripts to determine which stac
 2. **Stack Filtering**
    - Evaluate `stacks` glob patterns in order against `<project>/<stack>` to determine the eligible candidate stacks.
 3. **Diff Resolution**
-   - Use `base` if provided.
-   - Otherwise resolve the comparison base from the GitHub Actions event context (e.g., PR base SHA for `pull_request`, `before` SHA for `push`).
-   - If the diff cannot be computed (`workflow_dispatch`, all-zero `before` SHA on initial branch push, missing commit in shallow clone, etc.), enter full-fallback mode.
+   - Use `base` if provided, compared from its merge base with `HEAD` (`<base>...HEAD`) on every event.
+   - Otherwise resolve the comparison base from the GitHub Actions event context: PR base SHA for `pull_request` (merge-base diff), `before` SHA for `push` (direct diff, so commits dropped by a force-push still count).
+   - Disable rename detection so a moved file reports both its old and new path.
+   - If the diff cannot be computed (`workflow_dispatch`, all-zero `before` SHA on initial branch push, missing commit in shallow clone, etc.), enter full-fallback mode. `pull_request_target` also falls back, because its default checkout is the base branch.
+   - Log the mode, and the reason for any fallback.
 4. **Affected Evaluation**
    - Full-fallback mode: return all eligible candidate stacks.
    - If any changed file matches `global-dependencies` or the current workflow path parsed from `GITHUB_WORKFLOW_REF`: return all eligible candidate stacks.
