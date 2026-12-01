@@ -368,7 +368,14 @@ function parseStackConfigDir(yamlContent) {
 */
 function discoverStacks(rootDir, options) {
 	const ignoreDirs = new Set(options?.ignoreDirs ?? DEFAULT_IGNORE_DIRS);
+	const ignoreRules = parseGlobRules(options?.ignore ?? "");
 	const root = resolve(rootDir);
+	const isIgnored = (dir) => {
+		const repoDir = toRepoDir(root, dir);
+		let ignored = false;
+		for (const rule of ignoreRules) if (matchGlob(rule.pattern, repoDir) || matchGlob(rule.pattern, `${repoDir}/`)) ignored = !rule.negated;
+		return ignored;
+	};
 	const stacks = [];
 	const visit = (dir) => {
 		const entries = readdirSync(dir, { withFileTypes: true });
@@ -377,7 +384,8 @@ function discoverStacks(rootDir, options) {
 		for (const entry of entries) {
 			if (entry.isSymbolicLink()) continue;
 			if (entry.isDirectory()) {
-				if (!ignoreDirs.has(entry.name)) visit(join(dir, entry.name));
+				const child = join(dir, entry.name);
+				if (!ignoreDirs.has(entry.name) && !isIgnored(child)) visit(child);
 				continue;
 			}
 			if (!entry.isFile()) continue;
@@ -571,7 +579,10 @@ function run() {
 	const env = process.env;
 	const workspace = env.GITHUB_WORKSPACE;
 	const root = workspace !== void 0 && workspace.length > 0 ? workspace : process.cwd();
-	const filtered = filterStacks(discoverStacks(root, { onWarning: logWarning }), env.INPUT_STACKS);
+	const filtered = filterStacks(discoverStacks(root, {
+		ignore: env.INPUT_IGNORE,
+		onWarning: logWarning
+	}), env.INPUT_STACKS);
 	const diff = resolveDiff({
 		cwd: root,
 		base: env.INPUT_BASE,

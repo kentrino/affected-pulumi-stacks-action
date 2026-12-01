@@ -185,6 +185,28 @@ describe("discoverStacks", () => {
     ]);
   });
 
+  it("skips directories matched by ignore patterns without reading their project files", () => {
+    const root = makeTempDir();
+    writeRepoFile(root, "packages/app/Pulumi.yaml", "name: app\n");
+    writeRepoFile(root, "packages/app/Pulumi.dev.yaml", "config: {}\n");
+    writeRepoFile(root, "packages/app/tests/fixtures/broken/Pulumi.yaml", "runtime: nodejs\n");
+    writeRepoFile(root, "templates/starter/Pulumi.yaml", "name: starter\n");
+    writeRepoFile(root, "templates/starter/Pulumi.dev.yaml", "config: {}\n");
+    writeRepoFile(root, "vendor/Pulumi.yaml", "name: vendored\n");
+    writeRepoFile(root, "vendor/Pulumi.dev.yaml", "config: {}\n");
+
+    expect(() => discoverStacks(root)).toThrow("missing a valid top-level name");
+    for (const ignore of [
+      "**/fixtures/\ntemplates/**\nvendor",
+      "**/fixtures\n./templates/\nvendor/",
+      "**\n!packages\n!packages/app",
+    ]) {
+      expect(discoverStacks(root, { ignore })).toEqual([
+        { project: "app", stack: "dev", dir: "packages/app" },
+      ]);
+    }
+  });
+
   it("sorts stacks by project and then stack", () => {
     const root = makeTempDir();
     writeRepoFile(root, "z/Pulumi.yaml", "name: zeta\n");

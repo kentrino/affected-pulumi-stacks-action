@@ -10,6 +10,10 @@ inputs:
     description: Newline-separated file/directory glob patterns that mark all filtered stacks as affected when changed.
     required: false
     default: ""
+  ignore:
+    description: Newline-separated glob patterns for repo-relative directories to skip during stack discovery, in addition to .git and node_modules.
+    required: false
+    default: ""
   base:
     description: Optional Git ref or SHA to override the diff base (compared with HEAD from their merge base). Auto-detected from the GitHub event when empty.
     required: false

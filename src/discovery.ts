@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, type Dirent } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { matchGlob, parseGlobRules } from "./glob.js";
 import { STACK_CONFIG_FILE } from "./paths.js";
 import { normalizeStacks } from "./types.js";
 import type { PulumiStack } from "./types.js";
@@ -11,6 +12,8 @@ const DEFAULT_IGNORE_DIRS: readonly string[] = [".git", "node_modules"];
 export interface DiscoverOptions {
   /** Directory names to skip during recursive traversal. Defaults to [".git", "node_modules"]. */
   readonly ignoreDirs?: readonly string[];
+  /** Newline-separated glob patterns (`ignore` input) for repo-relative directories to skip, on top of `ignoreDirs`. */
+  readonly ignore?: string;
   /** Receives non-fatal problems, such as a project whose `stackConfigDir` cannot be used. */
   readonly onWarning?: (message: string) => void;
 }
@@ -63,7 +66,21 @@ export function parseStackConfigDir(yamlContent: string): string | undefined {
  */
 export function discoverStacks(rootDir: string, options?: DiscoverOptions): PulumiStack[] {
   const ignoreDirs = new Set(options?.ignoreDirs ?? DEFAULT_IGNORE_DIRS);
+  const ignoreRules = parseGlobRules(options?.ignore ?? "");
   const root = resolve(rootDir);
+  const isIgnored = (dir: string): boolean => {
+    // Each rule is tried against both spellings so `fixtures`, `fixtures/`, and
+    // `fixtures/**` all name the directory. The last matching rule wins, and
+    // nothing is ignored until a positive rule matches.
+    const repoDir = toRepoDir(root, dir);
+    let ignored = false;
+    for (const rule of ignoreRules) {
+      if (matchGlob(rule.pattern, repoDir) || matchGlob(rule.pattern, `${repoDir}/`)) {
+        ignored = !rule.negated;
+      }
+    }
+    return ignored;
+  };
   const stacks: PulumiStack[] = [];
 
   const visit = (dir: string): void => {
@@ -77,8 +94,9 @@ export function discoverStacks(rootDir: string, options?: DiscoverOptions): Pulu
       }
 
       if (entry.isDirectory()) {
-        if (!ignoreDirs.has(entry.name)) {
-          visit(join(dir, entry.name));
+        const child = join(dir, entry.name);
+        if (!ignoreDirs.has(entry.name) && !isIgnored(child)) {
+          visit(child);
         }
         continue;
       }
