@@ -92,6 +92,16 @@ function escapeLiteral(char) {
 	return char;
 }
 //#endregion
+//#region src/paths.ts
+/** Matches `Pulumi.<stack>.yaml` / `Pulumi.<stack>.yml` (a file name, not a path) and captures the stack name. */
+const STACK_CONFIG_FILE = /^Pulumi\.([^/]+)\.ya?ml$/;
+/** Removes every leading `./` from a repo-relative POSIX path. */
+function stripLeadingDotSlash(filePath) {
+	let normalized = filePath;
+	while (normalized.startsWith("./")) normalized = normalized.slice(2);
+	return normalized;
+}
+//#endregion
 //#region src/types.ts
 /** Deterministic code-unit comparator: project -> stack -> dir. */
 function compareStacks(a, b) {
@@ -116,7 +126,6 @@ function compareCodeUnits(left, right) {
 }
 //#endregion
 //#region src/affected.ts
-const STACK_CONFIG_FILE = /^Pulumi\.([^/]+)\.ya?ml$/;
 /**
 * Extracts repo-relative workflow path from `GITHUB_WORKFLOW_REF`.
 * Example: "owner/repo/.github/workflows/ci.yml@refs/heads/main" -> ".github/workflows/ci.yml".
@@ -140,7 +149,7 @@ function evaluateAffectedStacks(input) {
 	if (input.diff.changedFiles.length === 0) return [];
 	const globalRules = input.globalDependencies ? parseGlobRules(input.globalDependencies) : [];
 	const workflowPath = parseWorkflowPath(input.workflowRef);
-	const changedFiles = input.diff.changedFiles.map((file) => normalizeRepoPath$1(file));
+	const changedFiles = input.diff.changedFiles.map((file) => stripLeadingDotSlash(file));
 	for (const changedFile of changedFiles) {
 		const matchesWorkflow = workflowPath !== void 0 && changedFile === workflowPath;
 		const matchesGlobal = globalRules.length > 0 && matchesGlobRules(changedFile, globalRules);
@@ -184,16 +193,6 @@ function relativeToProject(dir, changedFile) {
 	const prefix = `${dir}/`;
 	if (!changedFile.startsWith(prefix)) return;
 	return changedFile.slice(prefix.length);
-}
-function normalizeRepoPath$1(filePath) {
-	let normalized = filePath.replaceAll("\\", "/");
-	while (normalized.startsWith("./")) normalized = normalized.slice(2);
-	return normalized;
-}
-function stripLeadingDotSlash(filePath) {
-	let normalized = filePath;
-	while (normalized.startsWith("./")) normalized = normalized.slice(2);
-	return normalized;
 }
 //#endregion
 //#region src/diff.ts
@@ -302,18 +301,9 @@ function execGit(cwd, args) {
 		]
 	});
 }
+/** Splits `git diff -z` output. Git already prints repo-relative paths with `/` separators on every platform. */
 function parseDiffPaths(output) {
-	const files = [];
-	for (const entry of output.split("\0")) {
-		if (entry.length === 0) continue;
-		files.push(normalizeRepoPath(entry));
-	}
-	return files;
-}
-function normalizeRepoPath(filePath) {
-	let normalized = filePath.replaceAll("\\", "/");
-	while (normalized.startsWith("./")) normalized = normalized.slice(2);
-	return normalized;
+	return output.split("\0").filter((entry) => entry.length > 0);
 }
 function isRecord(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -326,7 +316,6 @@ function errorMessage(error) {
 //#region src/discovery.ts
 const PULUMI_YAML = "Pulumi.yaml";
 const PULUMI_YML = "Pulumi.yml";
-const STACK_FILE_PATTERN = /^Pulumi\.(.+)\.ya?ml$/;
 const DEFAULT_IGNORE_DIRS = [".git", "node_modules"];
 /** Extracts a top-level YAML scalar without a YAML library.
 * Handles unquoted, single-quoted, and double-quoted values, trailing comments,
@@ -380,7 +369,7 @@ function discoverStacks(rootDir, options) {
 				projectFileName = PULUMI_YML;
 				continue;
 			}
-			const stackName = STACK_FILE_PATTERN.exec(entry.name)?.[1];
+			const stackName = STACK_CONFIG_FILE.exec(entry.name)?.[1];
 			if (stackName !== void 0) stackNames.add(stackName);
 		}
 		if (projectFileName === void 0) return;
@@ -414,7 +403,7 @@ function discoverStacks(rootDir, options) {
 		const configStackNames = /* @__PURE__ */ new Set();
 		for (const entry of configEntries) {
 			if (entry.isSymbolicLink() || !entry.isFile()) continue;
-			const stackName = STACK_FILE_PATTERN.exec(entry.name)?.[1];
+			const stackName = STACK_CONFIG_FILE.exec(entry.name)?.[1];
 			if (stackName !== void 0) configStackNames.add(stackName);
 		}
 		const repoConfigDir = toRepoDir(root, configDir);

@@ -1,11 +1,11 @@
 import { readdirSync, readFileSync, type Dirent } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { STACK_CONFIG_FILE } from "./paths.js";
 import { normalizeStacks } from "./types.js";
 import type { PulumiStack } from "./types.js";
 
 const PULUMI_YAML = "Pulumi.yaml";
 const PULUMI_YML = "Pulumi.yml";
-const STACK_FILE_PATTERN = /^Pulumi\.(.+)\.ya?ml$/;
 const DEFAULT_IGNORE_DIRS: readonly string[] = [".git", "node_modules"];
 
 export interface DiscoverOptions {
@@ -97,7 +97,7 @@ export function discoverStacks(rootDir: string, options?: DiscoverOptions): Pulu
         continue;
       }
 
-      const stackName = STACK_FILE_PATTERN.exec(entry.name)?.[1];
+      const stackName = STACK_CONFIG_FILE.exec(entry.name)?.[1];
       if (stackName !== undefined) {
         stackNames.add(stackName);
       }
@@ -150,7 +150,7 @@ export function discoverStacks(rootDir: string, options?: DiscoverOptions): Pulu
         continue;
       }
 
-      const stackName = STACK_FILE_PATTERN.exec(entry.name)?.[1];
+      const stackName = STACK_CONFIG_FILE.exec(entry.name)?.[1];
       if (stackName !== undefined) {
         configStackNames.add(stackName);
       }

@@ -138,7 +138,7 @@ describe("evaluateAffectedStacks", () => {
         diff: {
           mode: "diff",
           base: "abc",
-          changedFiles: ["./packages/base/Pulumi.prod.yml", "packages\\app-2\\Pulumi.dev.yaml"],
+          changedFiles: ["./packages/base/Pulumi.prod.yml", "packages/app-2/Pulumi.dev.yaml"],
         },
       }),
     ).toEqual([app2Dev, baseProd]);

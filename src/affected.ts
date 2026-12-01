@@ -1,9 +1,8 @@
 import type { DiffResolution } from "./diff.js";
 import { matchesGlobRules, parseGlobRules } from "./glob.js";
+import { STACK_CONFIG_FILE, stripLeadingDotSlash } from "./paths.js";
 import { normalizeStacks } from "./types.js";
 import type { PulumiStack } from "./types.js";
-
-const STACK_CONFIG_FILE = /^Pulumi\.([^/]+)\.ya?ml$/;
 
 export interface EvaluateAffectedInput {
   /** Candidate stacks (already filtered by `stacks` input). */
@@ -59,7 +58,7 @@ export function evaluateAffectedStacks(input: EvaluateAffectedInput): PulumiStac
 
   const globalRules = input.globalDependencies ? parseGlobRules(input.globalDependencies) : [];
   const workflowPath = parseWorkflowPath(input.workflowRef);
-  const changedFiles = input.diff.changedFiles.map((file) => normalizeRepoPath(file));
+  const changedFiles = input.diff.changedFiles.map((file) => stripLeadingDotSlash(file));
 
   for (const changedFile of changedFiles) {
     const matchesWorkflow = workflowPath !== undefined && changedFile === workflowPath;
@@ -136,20 +135,4 @@ function relativeToProject(dir: string, changedFile: string): string | undefined
   }
 
   return changedFile.slice(prefix.length);
-}
-
-function normalizeRepoPath(filePath: string): string {
-  let normalized = filePath.replaceAll("\\", "/");
-  while (normalized.startsWith("./")) {
-    normalized = normalized.slice(2);
-  }
-  return normalized;
-}
-
-function stripLeadingDotSlash(filePath: string): string {
-  let normalized = filePath;
-  while (normalized.startsWith("./")) {
-    normalized = normalized.slice(2);
-  }
-  return normalized;
 }
