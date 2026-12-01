@@ -53,6 +53,7 @@ In Pulumi monorepos, teams often maintain custom scripts to determine which stac
 | --- | --- | --- |
 | `stacks` | `**` | Newline-separated glob patterns for `<project>/<stack>`. Prefix with `!` to exclude. |
 | `global-dependencies` | `""` | Newline-separated file/directory glob patterns that mark all filtered stacks as affected when changed. |
+| `ignore` | `""` | Newline-separated glob patterns for repo-relative directories to skip during discovery, on top of `.git` and `node_modules`. |
 | `base` | Auto-detected from event | Optional Git ref or SHA to override the diff base. |
 
 ### Outputs

@@ -386,6 +386,22 @@ describe("dist/index.js", () => {
     );
   });
 
+  it("skips directories listed in the ignore input", () => {
+    const { dir } = seedRepo();
+    writeRepoFile(dir, "tests/fixtures/broken/Pulumi.yaml", "runtime: nodejs\n");
+
+    const result = runBundle({
+      GITHUB_WORKSPACE: dir,
+      GITHUB_EVENT_NAME: "workflow_dispatch",
+      INPUT_IGNORE: "**/fixtures/\npackages/other\n",
+    });
+
+    expect(result.status).toBe(0);
+    expect(parseGitHubOutput(result.output).stacks).toBe(
+      JSON.stringify([appDev, appProd, baseDev, baseProd]),
+    );
+  });
+
   it("supports stackConfigDir and keeps the output matrix schema limited to project, stack, and dir", () => {
     const dir = initRepo();
     writeRepoFile(

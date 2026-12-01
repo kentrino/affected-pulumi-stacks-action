@@ -86,15 +86,16 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
 
 ## Inputs
 
-| Input                 | Default       | Description                                                                                                                                     |
-| --------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stacks`              | `**`          | Newline-separated glob patterns matching `<project>/<stack>`. Prefix a pattern with `!` to exclude (e.g., `!bootstrap/*`, `!app-infra/dev`).    |
-| `global-dependencies` | `""`          | Newline-separated file/directory glob patterns. If any changed file matches, all filtered stacks are marked as affected.                        |
-| `base`                | Auto-detected | Optional Git ref or SHA to override the diff base determined from the GitHub Actions event context. Compared with `HEAD` from their merge base. |
+| Input                 | Default       | Description                                                                                                                                         |
+| --------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stacks`              | `**`          | Newline-separated glob patterns matching `<project>/<stack>`. Prefix a pattern with `!` to exclude (e.g., `!bootstrap/*`, `!app-infra/dev`).        |
+| `global-dependencies` | `""`          | Newline-separated file/directory glob patterns. If any changed file matches, all filtered stacks are marked as affected.                            |
+| `ignore`              | `""`          | Newline-separated glob patterns for repo-relative directories to skip during discovery (e.g., `**/fixtures/`), on top of `.git` and `node_modules`. |
+| `base`                | Auto-detected | Optional Git ref or SHA to override the diff base determined from the GitHub Actions event context. Compared with `HEAD` from their merge base.     |
 
 ### Pattern syntax
 
-`stacks` and `global-dependencies` take one pattern per line. Blank lines are skipped and a leading `./` is ignored.
+`stacks`, `global-dependencies`, and `ignore` take one pattern per line. Blank lines are skipped and a leading `./` is ignored.
 
 | Pattern  | Matches                                                                                          |
 | -------- | ------------------------------------------------------------------------------------------------ |
@@ -108,6 +109,7 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
 - A pattern must match the whole value: `src` matches only a file named `src`, so write `src/` or `src/**` for a directory, and `**/.env` to match `.env` at any depth.
 - Rules apply in order and the last match wins, so `**`, `!bootstrap/*`, `bootstrap/dev` re-includes `bootstrap/dev`.
 - A list with only `!` patterns starts from "everything". That is convenient for `stacks` (`!bootstrap/*` means all stacks but those), but in `global-dependencies` a lone `!docs/**` makes every file outside `docs/` a global dependency. Add positive patterns first if that is not what you want.
+- `ignore` patterns are matched against directory paths (`packages/app`), with or without a trailing `/`. Skipping a directory skips everything below it, so a `!` rule cannot re-include a child of an ignored directory.
 
 ## Outputs
 
@@ -148,6 +150,8 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
    - If any changed file matches `global-dependencies` or the currently executing workflow file (`GITHUB_WORKFLOW_REF`), all filtered stacks are returned.
    - If a changed file is `Pulumi.<stack>.yaml` in the project directory (or in `stackConfigDir` when configured), only that specific `<stack>` is included.
    - If any other file under `<dir>/` changed (including `Pulumi.yaml` or source code), all filtered stacks in that project are included.
+
+Discovery fails the step when a `Pulumi.yaml` has no top-level `name`. If such a file is a test fixture or template rather than a real project, exclude its directory with `ignore`.
 
 ## Limitations
 

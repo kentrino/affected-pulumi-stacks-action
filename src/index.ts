@@ -21,7 +21,7 @@ export function run(): ActionOutputs {
   const workspace = env.GITHUB_WORKSPACE;
   const root = workspace !== undefined && workspace.length > 0 ? workspace : process.cwd();
 
-  const discovered = discoverStacks(root, { onWarning: logWarning });
+  const discovered = discoverStacks(root, { ignore: env.INPUT_IGNORE, onWarning: logWarning });
   const filtered = filterStacks(discovered, env.INPUT_STACKS);
   const diff = resolveDiff({
     cwd: root,
