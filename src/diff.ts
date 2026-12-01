@@ -98,6 +98,25 @@ export function resolveDiff(context: DiffContext): DiffResolution {
     };
   }
 
+  // Git reports paths relative to the repository root, while discovered stack
+  // directories are relative to `cwd`. They only line up when `cwd` is the root.
+  let prefix: string;
+  try {
+    prefix = execGit(context.cwd, ["rev-parse", "--show-prefix"]).trim();
+  } catch (error) {
+    return {
+      mode: "fallback",
+      reason: `unable to locate the repository root: ${errorMessage(error)}`,
+    };
+  }
+
+  if (prefix.length > 0) {
+    return {
+      mode: "fallback",
+      reason: `working directory is "${prefix}" inside the repository, not the repository root`,
+    };
+  }
+
   // Push events without an explicit base keep a two-dot diff so commits dropped
   // by a force-push still appear. Pull requests and an explicit base use a
   // three-dot merge-base diff so commits that landed only on the base branch

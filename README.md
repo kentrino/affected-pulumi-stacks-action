@@ -86,12 +86,13 @@ Because the action is intentionally unaware of `preview` vs `deploy` modes, work
 
 ## Inputs
 
-| Input                 | Default       | Description                                                                                                                                         |
-| --------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stacks`              | `**`          | Newline-separated glob patterns matching `<project>/<stack>`. Prefix a pattern with `!` to exclude (e.g., `!bootstrap/*`, `!app-infra/dev`).        |
-| `global-dependencies` | `""`          | Newline-separated file/directory glob patterns. If any changed file matches, all filtered stacks are marked as affected.                            |
-| `ignore`              | `""`          | Newline-separated glob patterns for repo-relative directories to skip during discovery (e.g., `**/fixtures/`), on top of `.git` and `node_modules`. |
-| `base`                | Auto-detected | Optional Git ref or SHA to override the diff base determined from the GitHub Actions event context. Compared with `HEAD` from their merge base.     |
+| Input                 | Default       | Description                                                                                                                                                                                                                                |
+| --------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `stacks`              | `**`          | Newline-separated glob patterns matching `<project>/<stack>`. Prefix a pattern with `!` to exclude (e.g., `!bootstrap/*`, `!app-infra/dev`).                                                                                               |
+| `global-dependencies` | `""`          | Newline-separated file/directory glob patterns. If any changed file matches, all filtered stacks are marked as affected.                                                                                                                   |
+| `ignore`              | `""`          | Newline-separated glob patterns for repo-relative directories to skip during discovery (e.g., `**/fixtures/`), on top of `.git` and `node_modules`.                                                                                        |
+| `working-directory`   | `""`          | Repository root to scan, relative to `GITHUB_WORKSPACE`. Set it when `actions/checkout` uses `path:`. It must be the root of the Git repository; a subdirectory falls back to all filtered stacks. Output `dir` values are relative to it. |
+| `base`                | Auto-detected | Optional Git ref or SHA to override the diff base determined from the GitHub Actions event context. Compared with `HEAD` from their merge base.                                                                                            |
 
 ### Pattern syntax
 
