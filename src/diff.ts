@@ -1,0 +1,205 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const ALL_ZERO_SHA = /^[0]+$/;
+const SUPPORTED_EVENTS = new Set(["pull_request", "pull_request_target", "push"]);
+
+export type DiffResolution =
+  | {
+      readonly mode: "diff";
+      readonly base: string;
+      readonly changedFiles: readonly string[];
+    }
+  | {
+      readonly mode: "fallback";
+      readonly reason: string;
+    };
+
+export interface DiffContext {
+  /** Repository working directory (passed as cwd to git). */
+  readonly cwd: string;
+  /** Explicit `base` input from the user (optional). */
+  readonly base?: string;
+  /** `GITHUB_EVENT_NAME` value. */
+  readonly eventName?: string;
+  /** `GITHUB_EVENT_PATH` value. */
+  readonly eventPath?: string;
+}
+
+type ResolvedBase = { readonly base: string } | { readonly reason: string };
+
+/** Resolves the Git diff base ref/SHA from explicit `base` input or GitHub Actions event JSON. */
+export function resolveDiffBase(
+  context: Pick<DiffContext, "base" | "eventName" | "eventPath">,
+): ResolvedBase {
+  const explicitBase = context.base?.trim();
+  if (explicitBase !== undefined && explicitBase.length > 0) {
+    return normalizeCommitRef(explicitBase, "explicit base");
+  }
+
+  const eventName = context.eventName;
+  if (eventName === undefined || eventName.length === 0) {
+    return { reason: "GitHub event name is missing" };
+  }
+
+  if (!SUPPORTED_EVENTS.has(eventName)) {
+    return { reason: `event "${eventName}" does not provide a diff base` };
+  }
+
+  const eventPath = context.eventPath;
+  if (eventPath === undefined || eventPath.length === 0) {
+    return { reason: "GitHub event path is missing" };
+  }
+
+  const payload = readEventPayload(eventPath);
+  if ("reason" in payload) {
+    return payload;
+  }
+
+  if (eventName === "push") {
+    return resolvePushBase(payload.value);
+  }
+
+  return resolvePullRequestBase(payload.value);
+}
+
+/** Computes changed repo-relative POSIX file paths between resolved base and HEAD, or enters fallback mode. */
+export function resolveDiff(context: DiffContext): DiffResolution {
+  const resolvedBase = resolveDiffBase(context);
+  if ("reason" in resolvedBase) {
+    return { mode: "fallback", reason: resolvedBase.reason };
+  }
+
+  let resolvedSha: string;
+  try {
+    resolvedSha = execGit(context.cwd, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      `${resolvedBase.base}^{commit}`,
+    ]).trim();
+  } catch (error) {
+    return {
+      mode: "fallback",
+      reason: `base commit "${resolvedBase.base}" is not reachable: ${errorMessage(error)}`,
+    };
+  }
+
+  if (resolvedSha.length === 0) {
+    return {
+      mode: "fallback",
+      reason: `base commit "${resolvedBase.base}" is not reachable`,
+    };
+  }
+
+  let diffOutput: string;
+  try {
+    diffOutput = execGit(context.cwd, ["diff", "--name-only", "-z", resolvedSha, "HEAD"]);
+  } catch (error) {
+    return {
+      mode: "fallback",
+      reason: `git diff against "${resolvedSha}" failed: ${errorMessage(error)}`,
+    };
+  }
+
+  return {
+    mode: "diff",
+    base: resolvedSha,
+    changedFiles: parseDiffPaths(diffOutput),
+  };
+}
+
+function resolvePushBase(payload: unknown): ResolvedBase {
+  if (!isRecord(payload)) {
+    return { reason: "push event payload is not an object" };
+  }
+
+  return normalizeCommitRef(payload.before, "push before SHA");
+}
+
+function resolvePullRequestBase(payload: unknown): ResolvedBase {
+  if (!isRecord(payload)) {
+    return { reason: "pull request event payload is not an object" };
+  }
+
+  const pullRequest = payload.pull_request;
+  const base = isRecord(pullRequest) ? pullRequest.base : undefined;
+  const sha = isRecord(base) ? base.sha : undefined;
+  return normalizeCommitRef(sha, "pull request base SHA");
+}
+
+function normalizeCommitRef(value: unknown, label: string): ResolvedBase {
+  if (typeof value !== "string") {
+    return { reason: `${label} is missing` };
+  }
+
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return { reason: `${label} is missing` };
+  }
+
+  if (ALL_ZERO_SHA.test(trimmed)) {
+    return { reason: `${label} is an all-zero SHA` };
+  }
+
+  return { base: trimmed };
+}
+
+function readEventPayload(
+  eventPath: string,
+): { readonly value: unknown } | { readonly reason: string } {
+  let content: string;
+  try {
+    content = readFileSync(eventPath, "utf8");
+  } catch (error) {
+    return {
+      reason: `unable to read GitHub event payload at "${eventPath}": ${errorMessage(error)}`,
+    };
+  }
+
+  try {
+    return { value: JSON.parse(content) as unknown };
+  } catch {
+    return { reason: `GitHub event payload is not valid JSON: ${eventPath}` };
+  }
+}
+
+function execGit(cwd: string, args: readonly string[]): string {
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+function parseDiffPaths(output: string): string[] {
+  const files: string[] = [];
+
+  for (const entry of output.split("\0")) {
+    if (entry.length === 0) {
+      continue;
+    }
+    files.push(normalizeRepoPath(entry));
+  }
+
+  return files;
+}
+
+function normalizeRepoPath(filePath: string): string {
+  let normalized = filePath.replaceAll("\\", "/");
+  while (normalized.startsWith("./")) {
+    normalized = normalized.slice(2);
+  }
+  return normalized;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return "unknown error";
+}
