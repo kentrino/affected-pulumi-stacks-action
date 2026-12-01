@@ -319,6 +319,25 @@ describe("resolveDiff", () => {
     expectDiff(resolveDiff({ cwd: repo, base: "HEAD" }), head, []);
   });
 
+  it("reports both source and destination paths when a file is renamed across directories", () => {
+    const repo = initRepo();
+    writeRepoFile(
+      repo,
+      "packages/app/src/shared.ts",
+      "export const sharedValue = 'keep-identical-for-rename-detection';\n",
+    );
+    const base = commitAll(repo, "initial");
+
+    mkdirSync(join(repo, "packages/base/src"), { recursive: true });
+    git(repo, ["mv", "packages/app/src/shared.ts", "packages/base/src/shared.ts"]);
+    commitAll(repo, "move shared file to base");
+
+    expectDiff(resolveDiff({ cwd: repo, base }), base, [
+      "packages/app/src/shared.ts",
+      "packages/base/src/shared.ts",
+    ]);
+  });
+
   it("resolves pull_request, pull_request_target, and push payloads", () => {
     const repo = initRepo();
     writeRepoFile(repo, "README.md", "initial\n");

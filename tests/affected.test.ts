@@ -430,6 +430,23 @@ describe("resolveDiff and evaluateAffectedStacks", () => {
     expect(evaluateAffectedStacks({ stacks, diff })).toEqual([appDev]);
   });
 
+  it("marks both source and destination projects as affected when a file is moved between projects", () => {
+    const repo = initRepo();
+    writeRepoFile(
+      repo,
+      "packages/app/src/shared.ts",
+      "export const sharedValue = 'keep-identical-for-rename-detection';\n",
+    );
+    const base = commitAll(repo, "initial");
+
+    mkdirSync(join(repo, "packages/base/src"), { recursive: true });
+    git(repo, ["mv", "packages/app/src/shared.ts", "packages/base/src/shared.ts"]);
+    commitAll(repo, "move shared file");
+
+    const diff = resolveDiff({ cwd: repo, base });
+    expect(evaluateAffectedStacks({ stacks, diff })).toEqual([appDev, appProd, baseDev, baseProd]);
+  });
+
   it("uses the explicit base to choose which commits are compared", () => {
     const repo = initRepo();
     writeRepoFile(repo, "README.md", "initial\n");

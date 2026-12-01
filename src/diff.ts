@@ -94,7 +94,14 @@ export function resolveDiff(context: DiffContext): DiffResolution {
 
   let diffOutput: string;
   try {
-    diffOutput = execGit(context.cwd, ["diff", "--name-only", "-z", resolvedSha, "HEAD"]);
+    diffOutput = execGit(context.cwd, [
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "-z",
+      resolvedSha,
+      "HEAD",
+    ]);
   } catch (error) {
     return {
       mode: "fallback",

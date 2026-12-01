@@ -240,6 +240,7 @@ function resolveDiff(context) {
 		diffOutput = execGit(context.cwd, [
 			"diff",
 			"--name-only",
+			"--no-renames",
 			"-z",
 			resolvedSha,
 			"HEAD"
