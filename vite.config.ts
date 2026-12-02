@@ -5,7 +5,14 @@ export default defineConfig({
     "*": "vp check --fix",
   },
   fmt: {
-    ignorePatterns: ["dist/**", "coverage/**", "pnpm-lock.yaml", "docs/**"],
+    ignorePatterns: [
+      "dist/**",
+      "coverage/**",
+      "pnpm-lock.yaml",
+      "docs/**",
+      "CHANGELOG.md",
+      ".release-please-manifest.json",
+    ],
   },
   lint: {
     ignorePatterns: ["dist/**", "coverage/**"],
